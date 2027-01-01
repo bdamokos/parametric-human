@@ -46,7 +46,7 @@ What the files leave out:
 | `expressions` | all | Names of the expressions to keep. `true` for all, `false` for none |
 | `film` | `false` | Keep the extra detail of the [film level](levels.md), such as a clear cornea |
 
-The result is plain data: `joints`, `pose`, `parts`, `materials`, `textures` and the names of the expressions in `morphs`. Units are metres, Y is up and the figure faces +Z. Every joint is rigid and has scale 1, because the stature is already in the geometry.
+The result is plain data: `joints`, `pose`, `parts`, `materials`, `textures` and in `morphs` the names of the expressions, with `raised_l` and `raised_r` for the skin round a raised arm. Units are metres, Y is up and the figure faces +Z. Every joint is rigid and has scale 1, because the stature is already in the geometry.
 
 The detail comes from the [level](levels.md) of the figure. Choose it with `level` when you assemble. For distant people, set `human.setLOD(1)` before you copy, or use the [crowd](crowd.md) format.
 
@@ -69,7 +69,7 @@ const turn = { name: 'turn', duration: 2, pose: seconds => human.setPose({ joint
 bakeClip(human, rig, turn, { fps: 24 });
 ```
 
-Shoes bend with the toes, in one to five shapes of each. Clothes follow the joints. When a pose also makes them settle, as a jacket does under a raised arm, the clip stores their exact shape at up to 24 moments as morph targets and blends between them. The moments go where they help most, until everything is within a millimetre. A figure that stands up in a jacket and trousers needs about fifty for that. With 24, one point in fifty is off by more than a millimetre. Each moment adds about 0.6 MB. `cloth` sets the highest number, and 0 leaves clothes and shoes to the joints. The lids go along with the gaze and slide over the eye in a blink, for which the rig has the morph targets `gaze_down`, `gaze_up`, `blink_halfway`, `blink_l_halfway` and `blink_r_halfway`. Clips set them. Bake every clip before you write the file, because these shapes belong to the rig.
+Shoes bend with the toes, in one to five shapes of each. Clothes and skin follow the joints. When a pose also makes clothes settle, as a jacket does under a raised arm, or folds the flesh of a deeply bent knee, the clip stores their exact shape at up to 24 moments as morph targets and blends between them. The moments go where they help most, until everything is within a millimetre. A figure that stands up in a jacket and trousers needs about fifty for that. With 24, one point in fifty is off by more than a millimetre. Each moment adds about 0.6 MB. `cloth` sets the highest number, and 0 leaves clothes, shoes and knees to the joints. The lids go along with the gaze and slide over the eye in a blink, for which the rig has the morph targets `gaze_down`, `gaze_up`, `blink_halfway`, `blink_l_halfway` and `blink_r_halfway`. Clips set them. Bake every clip before you write the file, because these shapes belong to the rig.
 
 ## GLB
 
@@ -124,7 +124,7 @@ await writeFile('ada.vrm', await writeVRM(rig, { meta: { name: 'Ada', authors: [
 await writeFile('walk.vrma', await writeVRMA(rig, clips[0]));
 ```
 
-The avatar has all VRM presets for emotions, vowels and blinks, and each expression of the figure under its own name. Shoulders, elbows and knees keep their shape through VRM node constraints.
+The avatar has all VRM presets for emotions, vowels and blinks, and each expression of the figure under its own name. `raised_l` and `raised_r` among them shape the shoulder of a raised arm. An animation from `writeVRMA` drives them. Shoulders, elbows and knees keep their shape through VRM node constraints.
 
 `meta` is the licence that avatar apps show and enforce. `name` and `authors` are required. The file says what you say, and VRM forbids what you leave out:
 

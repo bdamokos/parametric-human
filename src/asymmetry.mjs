@@ -3,6 +3,7 @@
 // that pulls to one side and a favourite leg.
 import { contract } from './contract.mjs';
 import { finite } from './math.mjs';
+import { createRandom } from './shared/random.mjs';
 
 const { ranges } = contract.asymmetry;
 
@@ -28,13 +29,7 @@ export const sides = Object.keys(SIDES);
 // How far the parts of a face differ between its halves: half the difference,
 // in millimetres, positive when the left is higher, wider or further forward.
 export function unevenFace({ face, seed }) {
-  let state = Math.imul(Math.floor(seed) ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
-  const draw = () => {
-    state = state + 0x6d2b79f5 >>> 0;
-    let t = Math.imul(state ^ state >>> 15, 1 | state);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
+  const draw = createRandom(Math.imul(Math.floor(seed) ^ 0x9e3779b9, 0x85ebca6b));
   // Close to normal, and never beyond two deviations.
   return Object.fromEntries(Object.entries(SIDES).map(([name, sd]) => {
     const v = 2 * (draw() + draw() + draw() - 1.5);

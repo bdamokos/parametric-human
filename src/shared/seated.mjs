@@ -47,6 +47,8 @@ export function skirtOnset(raise, other) {
 // Clothes that fold over a lap in a way of their own, by mesh: their pattern for
 // a raise and a flex in degrees, given the blend of every joint.
 export const lapShapes = new WeakMap();
+// The skin of bent legs as it is now, by mesh: its cut with the flesh of the knees.
+export const fleshCuts = new WeakMap();
 const inSkirt = one => one > 3 ? seatedExtras.across : seatedExtras.crossed, inTrousers = one => one > 3 ? seatedExtras.across : seatedExtras.padded;
 // The knees of a sitter are a little apart.
 export const apart = 5;
@@ -220,7 +222,7 @@ function evened(reach, rows, least) {
   return reach;
 }
 
-function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, worn } = {}) {
+function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, worn, crossed } = {}) {
   const tubes = [], p = new Vector3();
   function tube(name, a, b, before, after, caps) {
     const axis = b.clone().sub(a), length = axis.length(), knee = name.startsWith('calf_half');
@@ -243,7 +245,8 @@ function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, 
       const at = t * turns + Math.round(quarter(u, v) * turns / 4) % turns;
       reach[at] = Math.max(reach[at], Math.hypot(u, v));
     }
-    if (!evened(reach, rows, knee ? 3 : 6)) return;
+    // A kneecap has few stitches, and as it sinks in they lie in different rows. One tells its size.
+    if (!evened(reach, rows, knee ? 1 : 6)) return;
     // The lap gives way under the belly.
     if (set && name !== 'pelvis' && name.startsWith('thigh')) for (let t = 0; t < rows; t++) for (let c = 0; c < turns; c++) {
       const v = Math.cos(2 * Math.PI * c / turns);
@@ -255,8 +258,10 @@ function* tubesOf(rest, { points, weights, feet }, set, plain, { pad = 0, over, 
     // in front at the hip and behind at the knee.
     const straight = plain?.find(tube => tube.name === name)?.reach;
     if (straight) for (let t = 0; t < rows; t++) for (let c = 0; c < turns; c++) {
-      const k = t * turns + c, kneecap = Math.cos(2 * Math.PI * c / turns) > .3 && (name.startsWith('calf') || t > rows / 2);
-      if (!kneecap) reach[k] = Math.min(reach[k], straight[k] + .012);
+      const k = t * turns + c, ahead = Math.cos(2 * Math.PI * c / turns), kneecap = ahead > .3 && (name.startsWith('calf') || t > rows / 2);
+      // Loose trousers are drawn down to the seat behind a crossed hip.
+      const drawn = crossed && ahead < 0 && name.startsWith('thigh') && t < rows / 2;
+      if (!kneecap && !drawn) reach[k] = Math.min(reach[k], straight[k] + .012);
     }
     if (pad) for (let k = 0; k < reach.length; k++) reach[k] += pad;
     // Folds gather behind the calves, and poses in between move them about.
@@ -503,7 +508,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     yield;
     // Over crossed legs the skirt comes first, and the coat lies on it.
     const worn = twice && skirt && (yield* skirt().along(at));
-    const bent = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at), worn });
+    const bent = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad, over: one === undefined && roofOver(at), worn, crossed: twice });
     yield;
     const sat = twice ? seatedExtras.beneath(raise, wayOf(one)) : raise, load = twice ? [sides[1 - one % 2], new RegExp('pelvis|thigh_' + sides[1 - one % 2])] : [];
     const scene = { ...pull(sat, lean, yaw), seat: !microgravity && (one === undefined || twice) ? seatFor(bent, set, sat, flex, lean, ...load) : null };

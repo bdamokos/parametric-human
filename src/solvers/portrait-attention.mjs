@@ -33,11 +33,13 @@ export function sampleEyeLife(t, { seed = 0, blinkRateScale = 1, roam = 0 } = {}
   const draw = noise(seed), rate = clamp(finite(blinkRateScale), 0, 2);
   // Thin a fixed set of candidate blinks. Changing the rate during a scene
   // must not move every past event and make the lids flutter.
-  const slot = Math.floor(t / 2.2);
-  const age = t - 2.2 * slot - .38 - 1.08 * draw(slot, 1);
-  const threshold = (slot & 1) + .88 * draw(slot, 2);
-  const strength = ease((rate - threshold) / .12);
-  const second = draw(slot, 3) < .13 ? .85 * blink(age - .42) : 0;
+  const now = Math.floor(t / 2.2);
+  const shut = slot => {
+    const age = t - 2.2 * slot - .38 - 1.08 * draw(slot, 1);
+    const threshold = (slot & 1) + .88 * draw(slot, 2);
+    const strength = ease((rate - threshold) / .12);
+    return strength * Math.max(blink(age), draw(slot, 3) < .13 ? .85 * blink(age - .42) : 0);
+  };
 
   // One fixation per window. Jump in 35–60 ms, drift a little between jumps.
   const i = Math.floor(t / .94);
@@ -54,7 +56,8 @@ export function sampleEyeLife(t, { seed = 0, blinkRateScale = 1, roam = 0 } = {}
   }
   const drift = channel => sampleMotorNoise(t, { seed, channel, slowest: .4, fastest: 3.2 }).value;
   return {
-    blink: strength * Math.max(blink(age), second),
+    // The last of a double blink reaches into the next slot.
+    blink: Math.max(shut(now - 1), shut(now)),
     eyes: { yaw: gaze(6, .82) + .065 * drift(80) + (roam && roam * place(10, 4)), pitch: gaze(7, .45) + .045 * drift(81) + (roam && roam * place(12, 2.4)) },
   };
 }

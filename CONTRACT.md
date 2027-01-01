@@ -4,7 +4,7 @@
 
 ## Asset schema
 
-`loadHuman` and `assembleHuman` require schema 3. Build the GLBs and runtime from the same checkout. Match joints by name and fit custom garments to the loaded skeleton.
+`loadHuman` and `assembleHuman` require schema 4. Build the GLBs and runtime from the same checkout. Match joints by name and fit custom garments to the loaded skeleton.
 
 ## Conventions
 
@@ -40,7 +40,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing`, `breathingRate`, `planRecovery`, `sampleRecovery`. See [Getting the breath back](docs/life.md#getting-the-breath-back) |
 | `parametric-human/solvers/motor-variability` | `sampleMotorNoise`, `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait` |
 | `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `solveChestMotion`, `createTissueMotion` |
-| `parametric-human/solvers/muscle-tissue` | `MUSCLE_GROUPS`, `forearmTwistProfile`, `measureForearmTwist`, `distributeForearmTwist`, `sampleMuscleTension`, `sampleSeatedCompression`, `createMuscleTissue`. See [Muscle tension, forearm twist and seated compression](docs/muscle-tissue.md) |
+| `parametric-human/solvers/muscle-tissue` | `MUSCLE_GROUPS`, `forearmTwistProfile`, `measureForearmTwist`, `sampleMuscleTension`, `sampleSeatedCompression`, `createMuscleTissue`. See [Muscle tension, forearm twist and seated compression](docs/muscle-tissue.md) |
 | `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `createHairSurface`, `extractHairColliders`, `extractWornColliders`. See [hair wrapping and contact](docs/hair-physics.md#the-surface) |
 | `parametric-human/solvers/idle-life` | `createIdleLife`. See [Ordinary ways to stand](docs/life.md#ordinary-ways-to-stand) |
 | `parametric-human/solvers/channel-mixer` | `createChannelMixer`, `composeChannels`, `channelMask`, `channelRegion`, `CHANNEL_REGIONS` |
@@ -64,16 +64,18 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/carrying` | `carriedLoad`, `planCarrying`, `evaluateCarrying`, `CARRIED`. See [Walk with a load](docs/carrying.md) |
 | `parametric-human/props/carried` | `createCarriedThing`, `CARRIED_THINGS` |
 | `parametric-human/solvers/cycling` | `planCycling`, `evaluateCycling` |
-| `parametric-human/solvers/bike-ride` | `planBikeRide`, `evaluateBikeRide` |
-| `parametric-human/solvers/bike-mount` | `planBikeMount`, `evaluateBikeMount` |
-| `parametric-human/solvers/bike-walk` | `planBikeWalk`, `evaluateBikeWalk` |
+| `parametric-human/solvers/bike-ride` | `planBikeRide`, `evaluateBikeRide`, `riddenAt` |
+| `parametric-human/solvers/bike-cloth` | `bikeMotion`. See [Skirts and long coats on a bicycle](docs/activities.md#skirts-and-long-coats-on-a-bicycle) |
+| `parametric-human/solvers/bike-mount` | `planBikeMount`, `evaluateBikeMount`, `mountedAt` |
+| `parametric-human/solvers/bike-walk` | `planBikeWalk`, `evaluateBikeWalk`, `pushedAt` |
 | `parametric-human/props/activities` | `createDogLeash`, `createCarryBox`, `createBicycle`. See [Everyday activities](docs/activities.md) |
 | `parametric-human/solvers/shivering` | `shiver`, `sampleShivering`. See [Cold](docs/cold.md#shivering) |
 | `parametric-human/solvers/sweating` | `planSweating`. See [Hours of work and rest](docs/sweat.md#hours-of-work-and-rest) |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose`. See [Chair transfers](docs/solvers.md#chair-transfers) |
 | `parametric-human/solvers/foot-biomechanics` | `createFootBiomechanics`, `raiseHeels`, `sampleToes`. See [Feet that give way](docs/foot-biomechanics.md) |
 | `parametric-human/solvers/packets` | `planPacketOpening`. See [Opening a packet](docs/packets.md) |
-| `parametric-human/solvers/floor-postures` | `FLOOR_POSTURES`, `FLOOR_SUPPORTS`, `KNEEL_TASKS`, `FLOOR_LIMITS`, `createFloorPosture`, `floorToStand`, `standToFloor`. See [On the floor](docs/floor-postures.md) |
+| `parametric-human/solvers/floor-postures` | `FLOOR_POSTURES`, `FLOOR_SUPPORTS`, `KNEEL_TASKS`, `FLOOR_LIMITS`, `createFloorPosture`, `floorToStand`, `standToFloor`, `prepareFloorPosture`, `prepareFloorToStand`, `prepareStandToFloor`. See [On the floor](docs/floor-postures.md) |
+| `parametric-human/solvers/cloth-over` | `createClothOver`, `prepareClothOver`, `chairSolids`. See [Skirts and coats that fall over the seat](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) |
 | `parametric-human/solvers/misstep` | `MISSTEP_KINDS`, `MISSTEP_LIMITS`, `planMisstep`, `evaluateMisstep`, `createMisstepActor`. See [Missteps and suitcase heel-clips](docs/misstep.md) |
 | `parametric-human/solvers/transition` | `TRANSITION_JOINT_LIMITS`, `TRANSITION_PIN_SITES`, `clampSwingTwist`, `createTransitionSolver`, `minJerk`, `minJerkDerivative`, `minJerkSecondDerivative`, `swingTwistDecompose`. See [Keyframe transitions](docs/solvers.md#keyframe-transitions) |
 | `parametric-human/solvers/cyclical` | `CYCLICAL_PRESETS`, `clampedMinJerkWave`, `coupleBreathPhase`, `createCyclicalDriver`, `createTriplePoleFilter`, `stepExactSpring`, `stepExactSpringQuat`, `stepExactSpringVec3`, `stepTriplePole`. See [Cyclical motion and secondary followers](docs/solvers.md#cyclical-motion-and-secondary-followers) |
@@ -164,7 +166,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/desk-work` | `planDeskWork`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
 | `parametric-human/solvers/lounging` | `planLounging`. See [On a sofa](docs/sitting.md#on-a-sofa) |
 | `parametric-human/props/packets` | `createPacketProp`. See [Opening a packet](docs/packets.md) |
-| `parametric-human/props/desk` | `createDesk`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
+| `parametric-human/props/desk` | `createDesk`, `deskSolids`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |
 | `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) and [wrist targets](docs/life.md#hands-that-reach) |
@@ -176,7 +178,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/node/babies` | `loadBaby` |
 | `parametric-human/core` | `bindGarment`, `contract`, `createAssembler`, `createFamilyRegistry`, `createGazeDriver`, `createHelperDriver`, `createLibrary`, `createPoseBridge`, `cutGarment`, `defineFeature`, `definePart`, `definePlugin`, `families`, `fittedPositions`, `groundPose`, `hideCovered`, `planLevel`, `rebind`, `restingHeight`, `supportHeights`, `transferSkin`. See [modules](docs/modules.md) |
 | `parametric-human/plugin` | `defineFeature`, `definePlugin` |
-| `parametric-human/features/adult` | `adultFeatures`, `ageing`, `bodyFat`, `bodyHair`, `chest`, `face`, `feet`, `hairLoss`, `hands`, `mouth`, `nails`, `navel`, `optics`, `pregnancy`, `proportions`, `skin`, `swelling` |
+| `parametric-human/features/adult` | `adultFeatures`, `ageing`, `bodyFat`, `bodyHair`, `chest`, `face`, `feet`, `hairLoss`, `hands`, `mouth`, `nails`, `navel`, `optics`, `pregnancy`, `proportions`, `raisedArm`, `skin`, `swelling` |
 | `parametric-human/features/skin` | `skin` |
 | `parametric-human/features/optics` | `optics` |
 | `parametric-human/features/mouth` | `mouth` |
@@ -253,17 +255,19 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 
 See the [solver guide](docs/solvers.md) for units and conventions.
 
-[`planHandrail`](docs/walking.md#a-hand-on-the-rail) takes a `rail` policy. Use `'hold'` for the whole flight, `'off'` to leave the rail alone, `{ from, to }` for an inclusive range of treads on that flight, counted in travel order from 1, or `'auto'` for a seeded choice. The `grip` option controls how the hand holds the rail.
+[`planHandrail`](docs/walking.md#a-hand-on-the-rail) takes a `rail` policy. Use `'hold'` for the whole flight, `'off'` to leave the rail alone, `{ from, to }` for an inclusive range of treads on that flight, counted in travel order from 1, or `'auto'` for a seeded choice. The `grip` option controls how the hand holds the rail. `body` is a function of the time that poses a figure whose body does more than walk, such as one with a crutch in the other hand.
 
 `three` is a peer dependency. All modules except `parametric-human/node` run in browsers and Node.
 
 ## Rig
 
-Both adult bases share the same 106-joint hierarchy. Children have it without the six elbow helpers.
+Both adult bases share the same 114-joint hierarchy. Children, teenagers and babies have it without the six elbow helpers and the two wrist helpers.
 
 - **59 body joints.** `Root`, `pelvis`, `spine_01` to `spine_03`, `neck_01`, `head`, and on each side `clavicle`, `scapula`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, plus three phalanges for `thumb`, `index`, `middle`, `ring` and `pinky`. `ring_metacarpal` and `pinky_metacarpal` sit between the hand and the last two fingers.
 - **6 shoulder helpers.** `upperarm_half_l/r` hang on the blade and carry the shoulder cap. `upperarm_twist_01_l/r` and `upperarm_twist_02_l/r` hang on the upper arm and take increasing shares of its axial roll. During strong overhead turns the cap stays closer to the blade, and the roll builds toward the elbow. All three stand at the head of the humerus. Roll counts from the middle of the range a shoulder has in that direction, so no reachable path makes the skin jump. See [shoulders](docs/shoulder.md).
 - **6 elbow helpers.** `lowerarm_half_l/r` take half the bend and hold the cap over the point of the elbow. `upperarm_fold_l/r` and `lowerarm_fold_l/r` rest in the skin of the crook, each on its own limb. Once forearm and upper arm touch, they turn towards the plane between the two, and the flesh presses flat.
+- **6 forearm helpers.** `lowerarm_twist_00_l/r`, `lowerarm_twist_01_l/r` and `lowerarm_twist_02_l/r` stand at the elbow and carry the skin and sleeves of the forearm, which `lowerarm` only moves. They take 0, 43 and 86 % of the turn of the palm, whether a pose puts it in the forearm or in the wrist, at 0, 46 and 92 % of the way to the wrist. What is worn at a wrist hangs on the last one. They follow on every scene update.
+- **2 wrist helpers.** `hand_half_l/r` hang on `lowerarm` and carry the skin round the wrist, 12% of the forearm’s length to each side. They take half of the hand’s bend and all of its turn, and stand a little out on the curve of the bend, so the skin stays round. `blender/limbs/wrist.mjs` adds them to finished adult bases.
 - **4 leg helpers.** `thigh_half_l/r` and `calf_half_l/r` carry the hip crease and knee through half the limb swing, excluding twist.
 - **16 finger helpers.** `<finger>_01_half_l/r` and `<finger>_02_half_l/r` take half the rotation of their joint, including twist (`includeTwist: true`). They follow on every scene update. See [hands](docs/hands.md).
 - **8 finger pads.** `<finger>_01_pad_l/r` bulge the palm side of a folded finger.
@@ -468,10 +472,10 @@ Read asset metadata from `scene.userData.parametricHuman`.
 | Key | Value |
 | --- | --- |
 | `appearance` | `{ quality, resolution, assetIds, albedoReference }`. Resolution is the skin map width in pixels, zero for the map-free build |
-| `schema`, `kind` | `3`, `"body"`. The assembler asks you to rebuild bases with another number |
+| `schema`, `kind` | `4`, `"body"`. The assembler refuses bases with another number and says how to renew them. See [moving to 0.4](docs/moving-to-0.4.md) |
 | `family`, `variant`, `stage` | Registry identity |
 | `nativeHeight` | Metres |
-| `targets` | `{ identity, signed, expression }` for this asset |
+| `targets` | `{ identity, signed, expression, pose }` for this asset. The skeleton drives the ones in `pose` |
 | `jointOffsets` | Per identity target, the bind-space shift of each joint in metres |
 | `statureOffsets` | Per identity target, the change in stature in metres |
 | `eyes` | `{ radius, irisAngle, cornea, l, r }`, with the centres in bind space |
@@ -582,7 +586,7 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw
 | `head` | `head` joint | Figure axes |
 | `neck` | 40% from `neck_01` to `head` | Figure axes |
 | `ear_l/r` | Earlobe landmark | Figure axes |
-| `wrist_l/r` | 94% from `lowerarm` to `hand` | +Y towards the hand |
+| `wrist_l/r` | 94% from `lowerarm` to `hand`, on `lowerarm_twist_02`, which turns with the skin there | +Y towards the hand |
 | `finger_thumb_l/r` | 55% from `thumb_02` to `thumb_03` | +Y towards the tip |
 | `finger_index_l/r`, `finger_middle_l/r`, `finger_ring_l/r`, `finger_pinky_l/r` | 69 to 74% from joint `01` to `02` | +Y towards the tip |
 | `chest` | Halfway from `spine_03` to `neck_01` | Figure axes |
@@ -676,6 +680,6 @@ Import [solvers](docs/solvers.md) from `parametric-human/solvers`. Skeletal solv
 Each controller takes an assembled adult and an options object. Call `sample(seconds)` to pose the figure at any time from zero to `duration`, in any order. Call `dispose()` on the controller when finished. The figure stays yours. Distances are in metres.
 
 - **Floor.** `createFloorMotion(human, { stance: 'kneel', side: 'right', pickup: true })` lowers the right knee, grasps a handle and rises. Other stances are `crouch` (default, with `heels: 'flat'` or `'raised'`) and `stoop`. With a [`pregnancy`](#assembling-a-human) the feet stand further apart and turn out, the knees go beside the belly and the trunk bends up to a fifth less. A long skirt keeps the knees together in a crouch. Omit `pickup` for the motion alone. Set `position` to the floor mark `{ x, y, z }`. Positive `yaw` turns right. For a bag with its origin on the floor and a horizontal grip along local X, copy the sampled `object.position` and `object.quaternion` to the bag. The grip centre is 0.21 m above the base and its radius is 0.012 m. Override these with `pickup: { height, radius, ahead, across }`. The last two distances are forward and towards the chosen hand. Leave 0.16 m of clear grip. An unreachable handle raises a range error. The hand takes the load at `contact` seconds.
-- **Supported lean.** `createLean(human, { kind: 'wall', stance: 'crossed', hands: 'folded' })` rests the back against a wall. The default stance is `staggered`. Hands can also be `relaxed` or in `pockets` on clothes with reachable pockets. Use `kind: 'counter'` with `hands: 'forearms'` or `'palms'`, or `kind: 'railing'` for palms on a flat cap. Set `height` between 0.85 and 1.15 m. Place the wall or near edge at `position` on the floor. The top extends along local +Z, with `yaw` about +Y.
-- **White cane.** Pass `createProp: createWhiteCane` to `createCaneWalk` and add the controller's `prop` to the scene. The cane fits the walker unless you specify `length`. Use `technique: 'constant-contact'` to sweep along the surface and check kerbs and detectable paving, or the default `'two-point'` to tap opposite the leading foot. See [white cane navigation](docs/solvers.md#white-cane-navigation) for prop variants, terrain and sample times.
+- **Supported lean.** `createLean(human, { kind: 'wall', stance: 'crossed', hands: 'folded' })` rests the back against a wall. The default stance is `staggered`. `crossed` puts the weight on the left leg and the right foot across it on its toes, in front at a wall and behind at a counter or railing. Wide trousers and boots move the feet further apart. Hands can also be `relaxed` or in `pockets` on clothes with reachable pockets. Use `kind: 'counter'` with `hands: 'forearms'` or `'palms'`, or `kind: 'railing'` for palms on a flat cap. Set `height` between 0.85 and 1.15 m. Place the wall or near edge at `position` on the floor. The top extends along local +Z, with `yaw` about +Y.
+- **White cane.** Pass `createProp: createWhiteCane` to `createCaneWalk` and add the controller's `prop` to the scene. The cane fits the walker unless you specify `length`. Use `technique: 'constant-contact'` to sweep along the surface and check kerbs and detectable paving, or the default `'two-point'` to tap opposite the leading foot. With `obstacle(from, to)` the cane also stops at walls, posts and rails, and the walker before them. See [white cane navigation](docs/solvers.md#white-cane-navigation) for prop variants, terrain and sample times.
 - **Kiosk.** Make `props` with `createKioskProps({ mode: 'card', stance: 'wheelchair' })`, then call `createKioskReach(human, { props, height: 1.08, lateral: -0.22, forward: 0.6 })`. Add each root in the controller’s `props` array to the scene. Modes are `button`, `card`, `phone` and `watch`. The defaults are a standing adult and the right hand. Set `hand` to `'left'` to switch sides. The reader sits at the given height above the floor, with positive lateral offset to the left. A sample reports the gap to the reader and whether contact succeeded. Check `unreachable` during the contact phase before treating a tap as successful. For a tap in passing and for touchscreens, see [Gates and touchscreens](docs/gates-and-screens.md).

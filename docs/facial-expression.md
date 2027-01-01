@@ -53,7 +53,7 @@ For interactive playback, create `const actor = createFacialExpressionEngine('co
 | `pixelHeight` | Projected face height in pixels (default 480). The sample argument overrides it. Fine actions fade first, with zero weights at 24 px and full detail at 350 px |
 | `seed` | Number or string, default 0. An explicit seed argument takes precedence |
 
-The [22 named scores](../src/solvers/facial-expression.mjs) have distinct timing. Shock peaks at 0.15 s and a yawn lasts 4.5 s. A mask runs once through a pause, an asymmetric reaction, an optional polite smile, gaze aversion, release and reset. The underlying score continues.
+The [22 named scores](../src/solvers/facial-expression.mjs) have distinct timing. Smiles arrive as slowly as [Guo and others (2018)](https://doi.org/10.3389/fpsyg.2018.00202) measured, about 1 s when felt and 0.6 s when posed, with wide differences between people: contentment takes 1.5 s and warm affection 1.35 s. Shock peaks at 0.15 s and a yawn lasts 4.5 s. A mask runs once through a pause, an asymmetric reaction, an optional polite smile, gaze aversion, release and reset. The underlying score continues.
 
 Exasperation fills the cheeks with air and lets it go with a sigh. Holding back tears rolls the lips inwards.
 
@@ -83,7 +83,7 @@ When the mood changes, a smile takes two seconds to leave the face. A startle, f
 ## Sources
 
 - [Du and others (2014)](https://doi.org/10.1073/pnas.1322355111) coded the faces of 230 people and found a mixture of muscle movements of its own for each of 21 emotions. Which targets stand for them here, and how strongly, is our own choice.
-- [Guo and others (2018)](https://doi.org/10.3389/fpsyg.2018.00202) timed the smiles of 400 people. The mouth took 0.9 to 1.2 s to arrive at a genuine smile and 0.6 s at a posed one, by two ways of measuring, with wide differences between people. `warm_affection` takes 1.35 s here, `contentment` 2.1 s. The timing of the other scores is our own choice.
+- [Guo and others (2018)](https://doi.org/10.3389/fpsyg.2018.00202) timed the smiles of 400 people. The mouth took 0.9 to 1.2 s to arrive at a genuine smile and 0.6 s at a posed one, by two ways of measuring, with wide differences between people. `warm_affection` takes 1.35 s here, `contentment` 1.5 s. The timing of the other scores is our own choice.
 
 ## What the solver drives
 

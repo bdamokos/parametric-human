@@ -98,7 +98,7 @@ export function foldHands(human, pose, way, { over, raised = 0, scale, length, c
 
 // Height of the lowest point of each foot, with its shoe.
 function solesOf({ skeleton }) {
-  const p = new Vector3(), quietly = wornLevels.get(skeleton)?.quietly ?? (work => work());
+  const p = new Vector3(), quietly = wornLevels.get(skeleton)?.reading ?? (work => work());
   return quietly(() => sides.map(([, name]) => {
     const mine = skeleton.bones.map(bone => bone.name === 'foot_' + name || bone.name === 'ball_' + name);
     let low = Infinity;

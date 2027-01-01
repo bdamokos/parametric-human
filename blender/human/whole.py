@@ -33,7 +33,9 @@ class Face:
     eye from the midline, `ball` its radius, `eye_y` its depth. `upper` and
     `lower` are points of the teeth and gums, `jaw(weights, points)` carries points
     of the lower jaw along, and `moves` holds the other targets. `scale` is the
-    size of the mouth against an adult's."""
+    size of the mouth against an adult's. The cheek is `fine` where the skin along
+    the fold of a smile has been split."""
+    fine = False
 
     def __init__(self, p, tri, d, across, up, eye, ball, upper, lower, jaw, moves, scale=1.):
         self.scale = scale
@@ -147,7 +149,7 @@ def turns(face, smile, laugh):
     return {'expr_smile_duchenne': first, 'expr_laugh': face.normals(face.p+laugh)-rest-first-LAUGH['expr_jaw_drop']*jaw}
 
 
-def draw(source, rest, start, eyes, chart, expression, bite, swing, scale, size=1.):
+def draw(source, rest, start, eyes, chart, expression, bite, swing, scale, size=1., patches=()):
     """Replace the smiles, add the laugh, and return the normals of the felt smile
     and the laugh for the vertices of the body. The smiles are designed on the face
     `start` and lead there from `rest`. `bite` holds the points of the upper and the lower
@@ -172,8 +174,10 @@ def draw(source, rest, start, eyes, chart, expression, bite, swing, scale, size=
     moves = {name: delta[source.body][ids]*mm for name, delta in expression.items()}
     jaw = lambda weights, points: place(swing(weights, points/mm+middle))
     face = Face(skin[ids], tri, d, across, up, eyes['l'][0][0]*mm, eyes['l'][1]*mm, *map(place, bite), jaw, moves, scale*mm)
+    face.fine = 'cheeks' in patches
     smile, laugh, polite = design(face)
-    for name, move in targets(face, smile, laugh, polite).items():
+    made = targets(face, smile, laugh, polite)
+    for name, move in made.items():
         whole = np.zeros_like(rest)
         whole[source.body[ids]] = move/mm
         expression[name] = whole

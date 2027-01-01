@@ -24,7 +24,7 @@ def parts(triangles):
 
 
 def pierced(start, end, a, b, c):
-    """Which segments go through their triangle, row by row."""
+    """Which segments go through their triangle, and where, row by row."""
     way, u, v = end-start, b-a, c-a
     normal = np.cross(u, v)
     det = -np.einsum('ij,ij->i', way, normal)
@@ -34,7 +34,14 @@ def pierced(start, end, a, b, c):
     turned = np.cross(from_a, way)
     t = np.einsum('ij,ij->i', from_a, normal)/det
     p, q = np.einsum('ij,ij->i', v, turned)/det, -np.einsum('ij,ij->i', u, turned)/det
-    return ok & (t > EDGE) & (t < 1-EDGE) & (p > EDGE) & (q > EDGE) & (p+q < 1-EDGE)
+    return ok & (t > EDGE) & (t < 1-EDGE) & (p > EDGE) & (q > EDGE) & (p+q < 1-EDGE), start+t[:, None]*way
+
+
+def meetings(points, triangles, pairs):
+    """Where the edges of each pair of triangles go through the other one: six flags and six places a pair."""
+    a, b = (points[triangles[pairs[:, k]]] for k in (0, 1))
+    found = [pierced(one[:, k], one[:, (k+1) % 3], *other.transpose(1, 0, 2)) for one, other in ((a, b), (b, a)) for k in range(3)]
+    return tuple(np.stack(column, axis=1) for column in zip(*found))
 
 
 def crossings(points, triangles, same=None):
@@ -45,9 +52,11 @@ def crossings(points, triangles, same=None):
     pairs = pairs[pairs[:, 0] < pairs[:, 1]]
     first, second = (same[triangles[pairs[:, k]]] for k in (0, 1))
     pairs = pairs[~(first[:, :, None] == second[:, None, :]).any(axis=(1, 2))]
-    a, b = (points[triangles[pairs[:, k]]] for k in (0, 1))
-    cross = np.zeros(len(pairs), bool)
-    for one, other in ((a, b), (b, a)):
-        for k in range(3):
-            cross |= pierced(one[:, k], one[:, (k+1) % 3], *other.transpose(1, 0, 2))
-    return pairs[cross]
+    return pairs[meetings(points, triangles, pairs)[0].any(axis=1)]
+
+
+def length(points, triangles, pairs):
+    """The length of the lines along which these pairs cross. Unlike their number it does not grow with a finer mesh."""
+    on, at = meetings(points, triangles, pairs)
+    apart = np.linalg.norm(at[:, :, None]-at[:, None], axis=3)*(on[:, :, None] & on[:, None])
+    return apart.max(axis=(1, 2), initial=0).sum()

@@ -11,6 +11,7 @@ import { appearanceOf } from 'parametric-human/population/bodies';
 import { bodyCapsules, evaluateLocomotionPose, planFootsteps, planSitting, planStanding } from 'parametric-human/solvers';
 import { planStance } from '../src/solvers/ways-to-stand.mjs';
 import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
+import { setStepRoom } from '../src/shared/step-room.mjs';
 import { depth, halfWidth, measureOutline } from '../src/solvers/outline.mjs';
 import { drawPregnancy, pregnancyShareAt } from '../src/population/pregnancy-data.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -35,8 +36,23 @@ test('gait slows, widens, stays longer on both feet and twists less', () => {
   const stance = (plan, i) => Math.abs(plan.steps.at(-1).to.position.x - plan.steps.at(-1).support.position.x);
   const start = plan => Math.abs(plan.steps[0].from.position.x - plan.steps[0].support.position.x);
   const stride = plan => Math.abs(plan.steps[2].to.position.x - plan.steps[2].support.position.x);
-  for (const width of [stance, start, stride]) assert.ok(width(late) > width(none) + .02, String(width(late) - width(none)));
+  // Standing: 27.7 cm in week 13 and 29.9 in week 36, Opala-Berdzik et al. 2015.
+  for (const width of [stance, start]) assert.ok(width(late) > width(none) + .02, String(width(late) - width(none)));
+  // Steps while walking: 1.0 cm wider in week 36 than without a pregnancy, McCrory
+  // et al. 2014, and 1.2 cm wider in week 38 than in week 24, Gilleard 2013.
+  const wider = stride(late) - stride(none);
+  assert.ok(wider > .008 && wider < .016, String(wider));
   assert.deepEqual(walk(flat, { pregnancy: 0 }).steps.map(s => s.gait), none.steps.map(s => s.gait));
+});
+
+// Full thighs already keep the feet apart, and a belly once added nothing to that.
+test('a belly widens the steps of somebody with full thighs as well', t => {
+  const width = human => { const { to, support } = walk(human).steps[2]; return Math.abs(to.position.x - support.position.x); };
+  t.after(() => { for (const human of [flat, term]) setStepRoom(human.skeleton, 0); });
+  const slim = width(term) - width(flat);
+  for (const human of [flat, term]) setStepRoom(human.skeleton, .046);
+  const full = width(term) - width(flat);
+  assert.ok(Math.abs(full - slim) < .001, `${full} against ${slim}`);
 });
 
 // McCrory et al. 2014: 4.6 cm at the hips without a pregnancy and 6.0 at its end.

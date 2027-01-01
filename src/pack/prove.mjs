@@ -62,7 +62,7 @@ function compareBones(source, base, fail) {
 export function compare(source, base, plan, { sparse }) {
   const wrong = [], fail = message => { wrong.push(message); }, a = meshesOf(source), b = meshesOf(base), key = asset.userDataKey;
   const was = source.scene.userData[key], now = base.scene.userData[key];
-  const gone = new Set([...was.targets.identity, ...was.targets.expression].filter(name => !plan.identity.includes(name) && !plan.expression.includes(name)));
+  const gone = new Set([...was.targets.identity, ...was.targets.expression, ...was.targets.pose ?? []].filter(name => ![plan.identity, plan.expression, plan.pose].some(kept => kept.includes(name))));
   let most = 0;
   for (const [name, mesh] of b) if (!a.has(name)) fail('mesh ' + name + ' is new'); else most = Math.max(most, compareMesh(name, a.get(name), mesh, { gone, sparse }, fail));
   const clothes = new Set(meshesOf({ scenes: source.scenes.filter(scene => scene !== source.scene) }).keys());

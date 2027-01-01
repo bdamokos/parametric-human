@@ -9,7 +9,7 @@ import { fittedPositions } from '../garment.mjs';
 import { triangleCells } from '../shared/closest.mjs';
 import { liesUnderHair } from '../shared/worn.mjs';
 import { generator } from '../strands.mjs';
-import { cap, defineStyle as define, fringe, fringeBands, hairlineHeight, lock, meander, openParting, tau, v } from './kit.mjs';
+import { average, cap, defineStyle as define, fringe, fringeBands, hairlineHeight, lock, meander, openParting, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
 import { measureSkin } from './short.mjs';
@@ -484,8 +484,7 @@ function* card(cards, curve, rest, steps, lane, half, lift, drift, edge, roll = 
   });
   // Combed hair lies in one smooth surface, and light reaches its roots. Cards
   // that differ much in tone, or start very dark, would show in it as patches.
-  let mean = 0;
-  for (let c = start; c < colors.length; c++) mean += colors[c] / (colors.length - start);
+  const mean = average(colors, start);
   for (let c = start; c < colors.length; c++) colors[c] = lerp(colors[c], mean, .42) * lerp(1, 1.35 / mean, .8);
   // The hairs of a card start one after another over the first quarter of the bundle, so
   // that no card begins in a blunt end. Along a parting they start together.
@@ -784,8 +783,7 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
       yield* card(hair.cards, curve, seat(() => .5), low ? 4 : 6, rim < (above ? .015 : .035) ? 3 : rim < .09 ? 2 + i % 2 : i % 3, t => half * (.2 + .8 * smoothstep(t, 0, .45)) * (1 - .75 * smoothstep(t, .5, 1)), t => .3 * sin(PI * t), t => .8 * sin(phase + 4 * t) * t);
       // A dark root on bare skin would read as a tick.
       const bare = .5 * (1 - smoothstep(rim, 0, .05));
-      let mean = 0;
-      for (let c = start; c < colors.length; c++) mean += colors[c] / (colors.length - start);
+      const mean = average(colors, start);
       for (let c = start; c < colors.length; c++) colors[c] = lerp(colors[c], mean, bare);
     }
   };

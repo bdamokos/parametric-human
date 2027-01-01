@@ -136,6 +136,9 @@ export function planBikeRide(options) {
   return plan;
 }
 
+// Where the bicycle is, without a pose.
+export const riddenAt = (plan, seconds) => rideMoment(plan, seconds).cycle;
+
 export const evaluateBikeRide = (skeleton, plan, seconds) => {
   checkTime(skeleton, plan, seconds);
   return poseOnBike(plan, rideMoment(plan, seconds));

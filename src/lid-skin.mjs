@@ -50,7 +50,13 @@ export function gather(at, front, faces, { upper, lower }, take) {
     }
     if (ids.every(n => nodes[n].skin)) triangles.push(ids);
   }
-  return { nodes, triangles };
+  // From below upwards, so that what is worked out one after the other is the same on both sides of a face.
+  const order = [...nodes.keys()].sort((i, j) => nodes[i].p[1] - nodes[j].p[1] || nodes[i].p[0] - nodes[j].p[0] || nodes[i].p[2] - nodes[j].p[2]), place = [];
+  order.forEach((i, k) => { place[i] = k; });
+  return {
+    nodes: order.map(i => ({ ...nodes[i], links: new Set([...nodes[i].links].map(j => place[j]).sort((a, b) => a - b)) })),
+    triangles: triangles.map(ids => ids.map(i => place[i])),
+  };
 }
 
 // The vertices one after the other between two of them that `off`, in millimetres, keeps closest to a line.

@@ -1,24 +1,34 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Bone, Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { solveHandChain } from 'parametric-human/solvers';
+import { evaluateLocomotionPose, planFootsteps, solveHandChain } from 'parametric-human/solvers';
 import {
   MUSCLE_GROUPS,
   createMuscleTissue,
-  distributeForearmTwist,
   forearmTwistProfile,
   measureForearmTwist,
   sampleMuscleTension,
   sampleSeatedCompression,
 } from 'parametric-human/solvers/muscle-tissue';
+import { createTissueMotion } from 'parametric-human/solvers/soft-tissue';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { baseGeometry, unposed } from '../src/shared/own-geometry.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const DEG = Math.PI / 180;
+
+// The clothes of a figure with a solver on lie in themselves as those of the `plain` one. `shown` looks at what is on display.
+function sameCloth(plain, human, pose, shown) {
+  plain.lod[0].forEach((mesh, k) => {
+    if (!/^Garment_(top|bottom|outerwear)$/.test(mesh.material.name)) return;
+    const { geometry } = human.lod[0][k], mine = (shown ? geometry : baseGeometry(geometry)).attributes.position.array;
+    const far = mesh.geometry.attributes.position.array.reduce((far, x, i) => Math.max(far, Math.abs(x - mine[i])), 0);
+    assert.ok(far < 1e-4, `${pose}: ${mesh.material.name} is ${(1000 * far).toFixed(1)} mm from where it lies without the solver`);
+  });
+}
 
 function collectForearmVerts(human, body, side = 'l') {
   const idx = new Map(human.skeleton.bones.map((b, i) => [b.name, i]));
@@ -26,7 +36,7 @@ function collectForearmVerts(human, body, side = 'l') {
   const elbowB = atBind('lowerarm_' + side), wristB = atBind('hand_' + side);
   const axisB = wristB.clone().sub(elbowB), lenB = axisB.length(), dirB = axisB.clone().divideScalar(lenB);
   const { position, skinIndex, skinWeight } = body.geometry.attributes;
-  const forearmBones = new Set(['lowerarm_', 'hand_', 'lowerarm_half_', 'lowerarm_fold_'].map(n => idx.get(n + side)).filter(i => i !== undefined));
+  const forearmBones = new Set(['lowerarm_', 'hand_', 'lowerarm_half_', 'lowerarm_fold_', 'lowerarm_twist_00_', 'lowerarm_twist_01_', 'lowerarm_twist_02_'].map(n => idx.get(n + side)).filter(i => i !== undefined));
   const sign = side === 'l' ? 1 : -1;
   const verts = [], p = new Vector3();
   for (let i = 0; i < position.count; i++) {
@@ -189,29 +199,33 @@ test('muscle tension responds anatomically to pose, load, build and seated state
   assert.throws(() => sampleMuscleTension(athletic.skeleton, { bodyFat: -0.1 }));
 });
 
-test('distributeForearmTwist drives optional lowerarm_twist_01/02 bones when present', t => {
-  const human = assembleHuman(syntheticHuman(), { level: 'crowd' });
-  t.after(() => human.dispose());
-  const { skeleton, bones } = human;
-  const lower = bones.lowerarm_l;
-  const hand = bones.hand_l;
-  const t1 = new Bone(); t1.name = 'lowerarm_twist_01_l'; t1.position.copy(hand.position).multiplyScalar(1 / 3);
-  const t2 = new Bone(); t2.name = 'lowerarm_twist_02_l'; t2.position.copy(hand.position).multiplyScalar(2 / 3);
-  lower.add(t1, t2);
-  human.root.updateMatrixWorld(true);
-  const inv1 = t1.matrixWorld.clone().invert(), inv2 = t2.matrixWorld.clone().invert();
+test('calves and thighs tense in the leg that works', () => {
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), both = joints => ({ joints: Object.fromEntries(Object.entries(joints).flatMap(([name, angles]) => [[name + '_l', angles], [name + '_r', angles]])) });
+  const legs = joints => { human.setPose(both(joints)); return sampleMuscleTension(human.skeleton).left; };
+  assert.ok(legs({ ankle: { flex: 35 } }).gastrocnemius > .8, 'on tiptoe');
+  assert.equal(legs({ ankle: { flex: -35 } }).gastrocnemius, 0, 'on the heels');
+  assert.ok(legs({ hip: { raise: 95 }, knee: { flex: 110 }, ankle: { flex: -20 } }).quadriceps > .5, 'in a deep squat');
+  assert.equal(legs({ hip: { raise: 90 }, knee: { flex: 90 } }).quadriceps, 0, 'on a chair');
 
-  // Pose both arms explicitly before registering custom twist bones on the skeleton array.
-  human.setPose({ joints: { elbow_l: { flex: 80 }, wrist_l: { twist: 80 }, shoulder_r: { abduct: 0 } } });
-  skeleton.bones.push(t1, t2);
-  skeleton.boneInverses.push(inv1, inv2);
+  const knees = legs({ hip: { raise: 55 }, knee: { flex: 100 } }).quadriceps;
+  human.root.rotation.x = -Math.PI / 2;
   human.root.updateMatrixWorld(true);
+  assert.ok(knees > .3 && sampleMuscleTension(human.skeleton).left.quadriceps === 0, 'on the back with the knees up');
+  human.root.rotation.x = 0;
 
-  const res = distributeForearmTwist(skeleton, { sides: ['left'] });
-  const { total, helperTwists } = res.left;
-  assert.ok(Math.abs(total) > 50 * DEG);
-  assert.ok(Math.abs(helperTwists.lowerarm_twist_01_l - forearmTwistProfile(1 / 3, total).twist) < 0.05);
-  assert.ok(Math.abs(helperTwists.lowerarm_twist_02_l - forearmTwistProfile(2 / 3, total).twist) < 0.05);
+  // In a walk the calf pushes the heel off the floor, and the thigh lets the shin swing.
+  human.setPose({});
+  const walk = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 }, seed: 1 }), most = { push: 0, swing: 0, thigh: 0 };
+  for (let t = 0; t < walk.duration; t += 1 / 30) {
+    evaluateLocomotionPose(human.skeleton, walk, t);
+    human.root.updateMatrixWorld(true);
+    const { gastrocnemius, quadriceps } = sampleMuscleTension(human.skeleton).left, at = name => new Vector3().setFromMatrixPosition(human.bones[name + '_l'].matrixWorld);
+    const knee = at('calf').sub(at('thigh')).angleTo(at('foot').sub(at('calf'))) / DEG, phase = knee > 55 ? 'swing' : 'push';
+    most[phase] = Math.max(most[phase], gastrocnemius);
+    most.thigh = Math.max(most.thigh, quadriceps);
+  }
+  assert.ok(most.push > .5 && most.swing < .05 && most.thigh < .05, JSON.stringify(most));
+  human.dispose();
 });
 
 test('determinism, reversibility, shader attribute invariance and disposal on synthetic human', t => {
@@ -260,7 +274,9 @@ for (const family of ['male', 'female']) {
       tissue.apply({ forearmTwist: true });
       const after = surfaceOf(human, body);
       const label = `${family} ${JSON.stringify(wrist)}`;
-      assert.ok(before.light > 25 && before.fold > 19.5, `${label}: the joints alone should show the fault`);
+      // The joints of forearm and wrist take a turn and a far bend by themselves.
+      // 17.4 on the male base, and no edge shows in a picture.
+      if (!wrist.abduct) assert.ok(before.light < 18, `${label}: the joints alone leave the light ${before.light.toFixed(1)} degrees off`);
       assert.ok(after.light < 16, `${label}: light ${after.light.toFixed(1)} degrees off the surface`);
       // 19.3: the hand of the female base turned to -85 folds by 19.1, and no edge shows in a picture. The joints alone fold by 34 there.
       assert.ok(after.fold < 19.3, `${label}: faces fold by ${after.fold.toFixed(1)} degrees`);
@@ -285,7 +301,7 @@ for (const family of ['male', 'female']) {
     const atBind = name => new Vector3().setFromMatrixPosition(human.skeleton.boneInverses[idx.get(name)].clone().invert());
     const elbowB = atBind('lowerarm_l'), wristB = atBind('hand_l');
     const axisB = wristB.clone().sub(elbowB), lenB = axisB.length(), dirB = axisB.clone().divideScalar(lenB);
-    const lowerI = idx.get('lowerarm_l');
+    const lowerI = idx.get('lowerarm_twist_02_l');
     const carpalVerts = [];
     {
       const { position, skinIndex, skinWeight } = body.geometry.attributes;
@@ -309,7 +325,7 @@ for (const family of ['male', 'female']) {
       tissue.apply({ forearmTwist: true });
       const after = measureBandRatios(human, body, verts, 'l');
       if (Math.abs(deg) === 85) {
-        assert.ok(before[9].mean < 0.88, `expected baseline wrist pinch at ${deg} deg, got ${before[9].mean}`);
+        assert.ok(before[9].mean >= 0.96, `${family} the joints alone pinch the wrist at ${deg} deg: ${before[9].mean}`);
       }
       assert.ok(after[9].mean >= 0.985, `${family} setPose ${deg} deg wrist mean ratio ${after[9].mean}`);
       assert.ok(after[9].min >= 0.96, `${family} setPose ${deg} deg wrist min ratio ${after[9].min}`);
@@ -342,7 +358,7 @@ for (const family of ['male', 'female']) {
     const beforeIK = measureBandRatios(human, body, verts, 'l');
     tissue.apply({ forearmTwist: true });
     const afterIK = measureBandRatios(human, body, verts, 'l');
-    assert.ok(beforeIK[1].mean < 0.88, 'expected baseline hand-ik proximal pinch');
+    assert.ok(Math.min(...beforeIK.map(b => b.mean)) > 0.85, `${family} the joints alone pinch the forearm: ${beforeIK.map(b => b.mean.toFixed(2))}`);
     assert.ok(afterIK[0].mean >= ref[0].mean - 0.02, `${family} hand-ik elbow 0.0 ratio ${afterIK[0].mean}`);
     assert.ok(afterIK[1].mean >= ref[1].mean - 0.02, `${family} hand-ik elbow 0.1 ratio ${afterIK[1].mean}`);
     assert.ok(afterIK[9].mean >= 0.98, `${family} hand-ik wrist ratio ${afterIK[9].mean}`);
@@ -384,12 +400,7 @@ for (const family of ['male', 'female']) {
     const base = await loadHuman(join(folder, family + '_base.glb')), [plain, human] = [0, 1].map(() => assembleHuman(base, { level: 'live', wardrobe }));
     const tissue = createMuscleTissue(human);
     t.after(() => { tissue.dispose(); plain.dispose(); human.dispose(); });
-    const alike = (pose, shown) => plain.lod[0].forEach((mesh, k) => {
-      if (!/^Garment_(top|outerwear)$/.test(mesh.material.name)) return;
-      const { geometry } = human.lod[0][k], mine = (shown ? geometry : baseGeometry(geometry)).attributes.position.array;
-      const far = mesh.geometry.attributes.position.array.reduce((far, x, i) => Math.max(far, Math.abs(x - mine[i])), 0);
-      assert.ok(far < 1e-4, `${family}, ${pose}: ${mesh.material.name} is ${(1000 * far).toFixed(1)} mm from where it lies without the solver`);
-    });
+    const alike = (pose, shown) => sameCloth(plain, human, `${family}, ${pose}`, shown);
     const joints = raise => ({ shoulder_l: { raise }, shoulder_r: { abduct: raise / 2 } });
     for (const raise of [0, 34, 68, 102, 136, 170]) {
       for (const one of [plain, human]) one.setPose({ joints: joints(raise) });
@@ -401,6 +412,27 @@ for (const family of ['male', 'female']) {
     alike('170° up, without the solver again', true);
     for (const one of [plain, human]) one.setPose({ joints: joints(90) });
     alike('90° up after the solver', true);
+  });
+
+  // Catches folds that go into the copy a solver shows, where the next update loses them, or that stay when it goes.
+  for (const [wardrobe, solver] of [[['breton', 'jeans'], 'muscles'], [['blazer', 'basic_top', 'jeans'], 'muscles'], [['breton', 'jeans'], 'breath']]) test(`${family} adult in ${wardrobe[0]}: a lap and a bent waist fold the cloth under the solver of the ${solver} as they do without`, { skip: !folder && 'Set HUMAN_BASES' }, async t => {
+    const base = await loadHuman(join(folder, family + '_base.glb')), [plain, human] = [0, 1].map(() => assembleHuman(base, { level: 'live', wardrobe }));
+    const muscles = solver === 'muscles', seat = { surfaceY: .45 }, sitting = { hip_l: { raise: 86 }, hip_r: { raise: 86 }, knee_l: { flex: 86 }, knee_r: { flex: 86 } };
+    const tissue = muscles ? createMuscleTissue(human) : createTissueMotion(human.lod[0].filter(m => /^Garment_top$/.test(m.material.name)));
+    const update = state => tissue.apply(muscles ? state : { abdomen: .002, chest: .002, lift: .001 });
+    t.after(() => { tissue.dispose(); plain.dispose(); human.dispose(); });
+    for (const [name, pose, state] of [
+      ['standing', {}, {}], ['sitting', { seat: true, ...seat, joints: sitting }, { seat }], ['leaning', { joints: { spine: { lean: 40 } } }, {}],
+      ['sitting again', { seat: true, ...seat, joints: sitting }, { seat }], ['leaning again', { joints: { spine: { lean: 40 } } }, {}],
+    ]) {
+      for (const one of [plain, human]) one.setPose(pose);
+      update(state);
+      sameCloth(plain, human, `${family}, ${name}`);
+    }
+    tissue.dispose();
+    sameCloth(plain, human, `${family}, leaning without the solver again`, true);
+    for (const one of [plain, human]) one.setPose({ joints: { shoulder_l: { raise: 90 }, shoulder_r: { raise: 90 } } });
+    sameCloth(plain, human, `${family}, the arms up after the solver`, true);
   });
 
   test(`${family} adult: muscle tension stays within anatomical volume bounds and seated compression never penetrates seat plane`, { skip: !folder && 'Set HUMAN_BASES' }, async t => {

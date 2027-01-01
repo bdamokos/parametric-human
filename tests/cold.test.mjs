@@ -107,7 +107,13 @@ for (const variant of ['female', 'male']) test('cold on the ' + variant + ' base
   assert.ok(mean(/^index_03/, 'ends') > .85 && mean(/^lowerarm/, 'ends') < .15 && mean(/^index_03/, 'bumps') < .02);
   assert.ok(mean(/^lowerarm/, 'bumps') > .5 && mean(/^thigh/, 'bumps') > .8);
   // All round the arm, also where its part of the UV map lies beside the face.
-  for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k) > .95 && /^lowerarm_[lr]$/.test(bones[skinIndex.getComponent(i, k)].name)) assert.ok(share(i, 'bumps') > .4, 'smooth at ' + i);
+  let checked = 0;
+  for (let i = 0; i < skinIndex.count; i++) {
+    let forearm = 0;
+    for (let k = 0; k < 4; k++) if (/^lowerarm_(twist_0\d_)?[lr]$/.test(bones[skinIndex.getComponent(i, k)].name)) forearm += skinWeight.getComponent(i, k);
+    if (forearm > .95) checked++, assert.ok(share(i, 'bumps') > .4, 'smooth at ' + i);
+  }
+  assert.ok(checked > 0, 'no skin of the forearm found');
   assert.ok(mean(/^index_02/, 'bare') > .3 && mean(/^thigh/, 'bare') === 0);
   // The zones that sweat and flushes read stay as they are.
   const zones = human.skin.zones().get(body);

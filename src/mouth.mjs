@@ -18,6 +18,14 @@ import { createTongue } from './mouth/tongue.mjs';
 const { asset, targets } = contract;
 const JAW = 'jaw', SIDEWAYS = 6;
 const ONE = new Vector3(1, 1, 1);
+const LIFTS = ['expr_lower_lip_depress', 'expr_upper_lip_raise_l', 'expr_upper_lip_raise_r'];
+
+// An sh draws its funnel of lips apart. In the small mouth of the young that leaves the two big front teeth
+// alone in a dark hole, so their lips part less there. An oo makes less of a funnel, and an s beside it needs the gap.
+function keepSmall(weights) {
+  const funnel = Math.min(1, Math.max(0, (weights.expr_lip_funnel ?? 0) - .18) / .12), less = 1 - .9 * funnel * (1 - Math.min(1, weights.expr_lip_tuck ?? 0));
+  return less < 1 ? { ...weights, ...Object.fromEntries(LIFTS.filter(name => weights[name]).map(name => [name, weights[name] * less])) } : weights;
+}
 
 export function* createMouth(figure) {
   const { bones, skeleton, meta, lod } = figure, info = meta.mouth;
@@ -75,7 +83,7 @@ export function* createMouth(figure) {
       releaseShared(geometry, source);
     });
     yield;
-    const lips = yield* prepareLips(mesh, positions, targets.expression, toMouth, level, covered);
+    const lips = yield* prepareLips(mesh, positions, targets.expression, toMouth, level, covered, info.rounded);
     levels.push(lips);
     throats.push(createThroat(mesh, positions, joints, meta.family, k));
     const cheek = figure.form.laughFolds ? yield* fitCheek(lips, frame, eyeL, eyeR) : null;
@@ -114,6 +122,7 @@ export function* createMouth(figure) {
   function pose(weights, posture = {}, { side = 0, swallow = 0 } = {}) {
     if (!(Math.abs(side) <= SIDEWAYS)) throw new RangeError('Expected mouth.side from -' + SIDEWAYS + ' to ' + SIDEWAYS);
     if (!(swallow >= 0 && swallow <= 1)) throw new RangeError('Expected mouth.swallow from 0 to 1');
+    if (figure.form.teethSpaced) weights = keepSmall(weights);
     const angle = jaw(weights, side), hinge = new Matrix4().multiplyMatrices(toMouth, posed[JAW]).multiply(frame);
     let result;
     for (const level of levels) {

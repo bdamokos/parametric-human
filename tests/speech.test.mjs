@@ -10,7 +10,7 @@ import {
   sampleFacialExpression, sampleViseme, spell, SPEECH_EFFORTS,
 } from 'parametric-human/solvers';
 import { seed } from './support/cover.mjs';
-import { band, body, depth, distance, named, seen, surface } from './support/mouth.mjs';
+import { band, body, depth, distance, named, rims, seen, shown, surface } from './support/mouth.mjs';
 import { random, sentences, twister, utter } from './support/speech.mjs';
 
 const vowels = 'i y ɨ ʉ ɯ u ɪ ʏ ʊ e ø ɘ ɵ ɤ o ə ɛ œ ɜ ɞ ʌ ɔ æ ɐ a ɶ ɑ ɒ'.split(' ');
@@ -327,6 +327,11 @@ test('vowels that touch are told apart by their colour', () =>
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
 
+// The lower lip alone reaches 119 mm/s on average (SD 43), and the jaw below it 111 (SD 58): 30 adults
+// (Huber and Chandrasekaran 2006, PMC3454449). Two deviations above that is fast for a person. Nobody found
+// the upper lip or the corners faster than the lower lip (Birkholz and Hoole 2012).
+const LIP = 119 + 2 * 43, LIP_AND_JAW = 119 + 111 + 2 * Math.hypot(43, 58);
+
 // The bases share the work: each sound goes to one of them.
 for (const [i, file] of files.entries()) {
   const turn = i + seed;
@@ -417,6 +422,47 @@ for (const [i, file] of files.entries()) {
       if (symbol !== 'ʃ') assert.ok(m.lip < rest.lip, symbol + ' leaves the upper lip up');
       if (/[uw]/.test(symbol)) assert.ok(m.arch > .5, [symbol, 'leaves a slot under a straight upper lip', m.arch].join(' '));
     }
+    human.dispose();
+  });
+
+  // Lips once went from the hole of w to the slit of ee in a frame, and shut for one after a z.
+  test(file + ' moves lips and corners no faster than people do', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    if (!named(human, 'LOD0_teeth')) return human.dispose();
+    const read = rims(human);
+    for (const ipa of ['mˈuv ðə bˈɪɡ wˈʊdən bˈɒks ˈəʊvə ðˈɛː, plˈiːz. ðˈɛn wiːl bˈəʊθ hˈæv tˈaɪm fɔː lˈʌntʃ, ɪf juː lˈaɪk.', 'wiː tˈuː swˈiːt twˈɪnz sˈɪt sˈəʊ hˈuːd sˈuː ʌs tˈuː.']) {
+      const plan = planSpeech(utter(ipa)), opened = [], said = t => plan.sounds.find(({ start, end }) => t >= start && t < end)?.symbol ?? 'a pause';
+      let last;
+      for (let n = -12; n / 60 < plan.end + .3; n++) {
+        human.setPose(sampleViseme(plan, n / 60));
+        const now = read();
+        opened.push([n / 60, Math.max(...now.open.map(({ gap }) => gap))]);
+        if (last) now.points.forEach((p, i) => {
+          const speed = 60 * p.distanceTo(last.points[i]), corner = now.column[i] % 24 === 0;
+          assert.ok(speed < (corner || now.upper[i] ? LIP : LIP_AND_JAW), [corner ? 'a corner' : now.upper[i] ? 'the upper lip' : 'the lower lip', 'moves at', Math.round(speed), 'mm/s in', said(n / 60), 'at', (n / 60).toFixed(2)].join(' '));
+        });
+        last = now;
+      }
+      for (let i = 2; i < opened.length - 2; i++) {
+        const [t, gap] = opened[i];
+        assert.ok(gap > .3 || opened[i - 2][1] < .5 || opened[i + 2][1] < .5, 'the lips shut for a moment in ' + said(t) + ' at ' + t.toFixed(2));
+      }
+    }
+    human.dispose();
+  });
+
+  // From the front f and v once looked like p, and ee as wide open as e.
+  test(file + ' shows its upper teeth in f and v, and opens little for ee', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    if (!named(human, 'LOD0_teeth')) return human.dispose();
+    const teeth = pose => (human.setPose(pose), shown(human).LOD0_teeth ?? 0), plan = planSpeech(utter('mˈuv ðə pˈaɪ fɔː vˈiː'));
+    for (const { symbol, start, end } of plan.sounds.filter(({ symbol }) => /[fvp]/.test(symbol))) {
+      const most = Math.max(...[.3, .5, .7].map(x => teeth(sampleViseme(plan, start + x * (end - start)))));
+      assert.ok(symbol === 'p' || most > 20, symbol + ' at ' + start + ' shows ' + most + ' mm² of the teeth');
+    }
+    assert.equal(teeth(poseSound('p')), 0);
+    const [i, small, e] = ['i', 'ɪ', 'e'].map(symbol => (human.setPose(poseSound(symbol)), human.mouth.opening));
+    assert.ok(i > 5 && i < small && small < e && i < .72 * e, ['ee, i and e open', i, small, e, 'mm'].join(' '));
     human.dispose();
   });
 

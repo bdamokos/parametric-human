@@ -34,7 +34,7 @@ The three without Three.js, and `parametric-human/solvers/scapulohumeral`, also 
 | `planGazeShifts`, `planReading`, `planInspection`, `sampleOcularGaze`, `createOcularGaze`, `pupilDiameter` | [Saccades with eye–head coordination, causal smooth pursuit with catch-up saccades, VOR across walking and non-upright frames, reading/inspection scans, gaze-evoked blinks and the pupil light response](ocular-gaze.md) |
 | `planRecovery`, `sampleRecovery` | [Getting the breath back](life.md#getting-the-breath-back) after an effort |
 | `sampleBreathing`, `stepBreathing`, `solveSoftTissue`, `createTissueMotion` | [Respiration, compression profiles and reversible motion](life.md) |
-| `createMuscleTissue`, `forearmTwistProfile`, `measureForearmTwist`, `distributeForearmTwist`, `sampleMuscleTension`, `sampleSeatedCompression`, `MUSCLE_GROUPS` | [Anatomical forearm twist, muscle tension and seated soft-tissue compression](muscle-tissue.md). From `parametric-human/solvers/muscle-tissue` |
+| `createMuscleTissue`, `forearmTwistProfile`, `measureForearmTwist`, `sampleMuscleTension`, `sampleSeatedCompression`, `MUSCLE_GROUPS` | [Anatomical forearm twist, muscle tension and seated soft-tissue compression](muscle-tissue.md). From `parametric-human/solvers/muscle-tissue` |
 | `createClothSim`, `extractClothColliders`, `bakeCloth` | [XPBD cloth](drape.md), contact snapshots and mesh export |
 | `createHairPhysics`, `extractHairColliders`, `extractWornColliders`, `createChainSolver`, `HAIR_STRUCTURES` | [Real-time hair motion](hair-physics.md) on guide chains with colliders for the body and worn collars, hoods, scarves, bag straps, headbands and implant coils, plus the chain solver for other dangling parts |
 | `createWeather`, `createWetLook`, `createRainfall` | [Wind and rain](weather.md) that hair, clothes and scarves share, wet cloth and skin, and falling drops |
@@ -62,7 +62,7 @@ The three without Three.js, and `parametric-human/solvers/scapulohumeral`, also 
 | `assessRoute(skeleton, plan, options)` and `ROUTE_REFERENCES` | [What a route asks](walking.md#what-a-route-asks) of the person: clearance, support, knee effort, grip |
 | `planBalanceRecovery(options)`, `evaluateBalanceRecovery(skeleton, plan, t)` and `sampleBalanceRecovery` | [Trips, slips and shoves](recovery.md) caught in a walk, in a run or standing, or told as a fall. From `parametric-human/solvers/recovery` |
 | `planFall({ skeleton, fall, seed })`, `evaluateFall(skeleton, plan, t)` and `sampleFall` | [A fall](recovery.md#falls) of somebody whom nothing could catch: hands to the floor, knees and hips after them, and then the body lies still. From `parametric-human/solvers/fall` |
-| `planGetUp({ skeleton, from, side, age })`, `evaluateGetUp(skeleton, plan, t)` and `sampleGetUp` | [Up from the floor](get-up.md) after a fall or from lying: over the side to the hands and knees, one foot ahead, and to a stand. From `parametric-human/solvers/get-up` |
+| `planGetUp({ skeleton, from, way, side, age })`, `evaluateGetUp(skeleton, plan, t)` and `sampleGetUp` | [Up from the floor](get-up.md) after a fall or from lying: over the side, the hands and knees and one foot ahead, or sitting up and out of a crouch. From `parametric-human/solvers/get-up` |
 | `planHandrail(options)` and `evaluateHandrail(skeleton, plan, t)` | [A hand on a rail](walking.md#a-hand-on-the-rail) beside the walk |
 | `planQueue`, `planPassing`, `yieldTo`, `measureOutline`, `createMeetingActor` | [Queues, corridors and doorways](meeting.md) with people who keep their feet planted and don't touch |
 | `planGroup`, `sampleGroup`, `createGroupActor` | [Groups in conversation](groups.md): two to eight people who stand, turn to who speaks and make room |
@@ -170,6 +170,7 @@ function walk(seconds) {
 - `walker` says what the person can do: `{ age: 80 }`, a comfortable speed, leg strength, stiff joints, caution or one weaker side. See [the walker](walking.md#the-walker).
 - `mood` walks tired, hurried, cold, relaxed, confident or sad, or a mix of them. See [moods](walking.md#moods).
 - `ground` puts the walk on stairs, kerbs, slopes, cobbles, ice or soft ground, through a height callback or an object. See [walking on real ground](walking.md#ground). Without it the floor is Y = 0.
+- `stairs: 'step-to'` brings [both feet on to every step](walking.md#both-feet-on-every-step), up and down, with the same foot always first.
 - Every step has [its own length, width, timing and arm swing](life.md#natural-variability), as in healthy walking. `seed` picks the variation, `variability` scales it, and `variability: 0` gives even steps.
 - `profile: 'child'` takes longer steps for the legs, for [child figures](children.md#movement). A number from 0 for a child to 1 for an adult gives the walk of a teenager.
 - `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a turn on the spot. In any turn the foot on that side opens first and the other one follows round it, twice beyond 90°, so the toes turn in towards each other by about 10° at most.
@@ -220,7 +221,43 @@ function caneRoute(human, scene) {
 - **Surface changes.** Constant contact checks sharp rises and drops in `ground` by default. Supply `tactile(x, z)` to mark detectable paving. The walker comes to double support and feels the change with the tip before stepping on. `detect` overrides the default feature checks. The solver reads a height field and a tactile footprint. Use a foot-traversable route and keep a carried bag beside the opposite hand.
 - **Time.** `sample(seconds)` can seek in any order. Sample times, `duration`, and the times in `taps` and `events` include pauses. The underlying footstep `plan` and the sample's `walkTime` use the walking clock. Each event gives the surface kind, world-space point, and `found`, `pause` and `resume` times. `dispose()` removes and releases the cane.
 
+### Walls, posts and rails
+
+Give `obstacle(from, to)` and the cane meets upright things too. It gets two world-space points and returns the first thing on the line between them as `{ point, normal }`, or `null`. Whatever else you put on that object comes back as `hit`.
+
+```js
+import { Raycaster } from 'three';
+import { createWhiteCane } from 'parametric-human/props/white-cane';
+import { createCaneWalk } from 'parametric-human/solvers/white-cane';
+
+function caneToTheDesk(human, scene, furniture) {
+  const ray = new Raycaster();
+  const walk = createCaneWalk(human, {
+    createProp: createWhiteCane,
+    targetPos: { x: 0, z: 6 },
+    obstacle(from, to) {
+      const way = to.clone().sub(from);
+      ray.far = way.length();
+      ray.set(from, way.normalize());
+      const [hit] = ray.intersectObject(furniture, true);
+      return hit ? { point: hit.point, normal: hit.normal, name: hit.object.name } : null;
+    },
+  });
+  scene.add(walk.prop);
+  for (const tap of walk.taps) if (tap.hit) console.log(tap.time, tap.hit.name, tap.height);
+  return walk;
+}
+```
+
+- **Tap.** The tip stops where it touches, the wrist gives while the body moves on, and the next sweep starts back from there and still meets the opposite footfall. `taps` lists these touches among the taps on the floor, with the `time`, the `point` and its `height` above the floor, the `normal`, `on` (`'tip'` or `'shaft'`) and your `hit`. During a touch, `sample()` gives it as `touch`. Beside a wall every sweep to that side ends at the wall, which is how a traveller follows it.
+- **Stop.** A thing that the body would walk into ends the walk. The traveller stops with the feet together and the tip against the thing, usually with the hips 40 to 70 cm before it, at a thin post as at a wall. Give `stopAtObstacle` a number of metres to ask for another distance: `stopAtObstacle: .3` lets the traveller come closer. It is a wish: something in the first two steps of the walk or a slanted wall can leave less room. `events` ends with `{ kind: 'obstacle', point, found, pause, hit }`. To walk on, make the next walk from that place with `startPos` and `startYaw`. The steps before the stop can be a little longer, shorter or slower than without the thing, or start with the other foot, so that a sweep meets it in time, and the step under way at the tap can be shorter, so that room is left. With `stopAtObstacle: false` the traveller keeps to the route and only the cane reacts: use it where the route itself goes round the thing or a door opens in time.
+- **What the cane misses.** The function is asked only along the shaft, from the hand to the tip, and along the way of the tip. A post or a narrow leg between two sweeps can stay unnoticed, as it can in life. When it stands right in the way of the body, the walk is timed so that a sweep meets it, unless `stopAtObstacle` is `false`. The cane finds nothing that hangs above the hand, and the front of a counter or a sign on a post only when the shaft is already close to it. That is the reason for the rule on protruding objects in the [2010 ADA Standards, section 307.2](https://www.law.cornell.edu/cfr/text/36/appendix-D_to_part_1191): what has its lower edge more than 27 and not more than 80 inches (685 to 2030 mm) above the floor may stick out into the way by 4 inches (100 mm) at most. A thing whose edge is at 27 inches or lower is [within the sweep of the cane](https://www.access-board.gov/ada/guides/chapter-3-protruding-objects/). To see whether a design is safe, look for things that the body reaches and `events` does not name.
+- **Cost.** All questions are asked once, when the walk is made: about 500 for each second of it, and up to twenty times that before a stop. Leave the floor out of `obstacle`. Kerbs stay with `ground`, and a hit on a kerb that `ground` has is left to its check.
+
 ### Orientation and mobility references
+
+- [Guide Dogs UK](https://www.guidedogs.org.uk/getting-support/information-and-advice/life-skills/getting-around-safely/touch-technique-with-your-long-cane/) teaches a light grip and a movement from the wrist, with the hand no further than halfway down the handle, so that the cane does not go into the stomach when it meets something. The [travel guide of the American Printing House for the Blind, chapter 5](https://tech.aph.org/omwc/xhtml/chapter-05.xhtml) describes following a wall: in constant contact the tip "hits the shoreline each time it sweeps to the side closest to the shoreline". It also has travellers practise pulling up to an obstacle and then backing or turning away.
+- [Kim and Wall Emerson (2018)](https://pmc.ncbi.nlm.nih.gov/articles/PMC6435300/) had people walk towards obstacles up to 7 inches high. They found about 60% of them with constant contact, more in the middle of the path than 6 inches beside it. Overhanging things above the waist are "inherently undetectable" with a long cane.
 
 - [Able Australia's orientation and mobility guide, page 6](https://ableaustralia.org.au/wp-content/uploads/2020/11/Deafblind-Orientation-and-Mobility-Best_Practice_Principles-Leaflet-Updated-20-11-2020.pdf#page=6) describes alternating the cane with foot contact for both techniques and keeping the arc just outside the shoulders. The constant-contact arc here extends 2.5 cm past each shoulder, the allowance in the [ESC Region 17 guide to basic O&M techniques](https://www.esc17.net/upload/page/0179/Basic%20O%20and%20M%20Guide%20Techniques.pdf#page=3).
 - The [study of cane tips and drop-off detection](https://pmc.ncbi.nlm.nih.gov/articles/PMC3013374/) describes the contact and release cues behind drop-off detection and compares techniques and tips. [Kim and colleagues' cane-length and arc-width study](https://pmc.ncbi.nlm.nih.gov/articles/PMC5737748/) discusses fitting the cane to the traveller and the effect of exaggerated sweep widths.

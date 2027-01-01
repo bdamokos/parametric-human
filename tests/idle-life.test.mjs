@@ -142,13 +142,14 @@ test('interaction eases out instead of snapping or restarting, then motion resum
 });
 
 function exercise(figure) {
-  const life = createIdleLife({ seed: 4, legLength: measureLegLength(figure.skeleton) });
+  // This one changes legs after seven seconds.
+  const life = createIdleLife({ seed: 6, legLength: measureLegLength(figure.skeleton) });
   const pose = { root: { yaw: .86, x: 1.3, z: -.34 } };
   figure.setPose(pose);
   const { pelvis, foot_l, foot_r } = figure.bones;
   const feet = [foot_l, foot_r].map(at);
   // `shift` counts from where a figure at ease has its hips, ahead of the ankles.
-  const still = createIdleLife({ seed: 4, legLength: measureLegLength(figure.skeleton) });
+  const still = createIdleLife({ seed: 6, legLength: measureLegLength(figure.skeleton) });
   still.noteInteraction(0);
   figure.setPose(still.sample(2, { pose }).pose);
   const start = at(pelvis);

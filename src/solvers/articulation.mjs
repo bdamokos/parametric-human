@@ -9,7 +9,7 @@ const shape = (morphs, tongue = {}) => Object.freeze({
 export const VISEMES = Object.freeze({
   sil: shape({}),
   PP: shape({ lip_seal: 1, lip_press: .35, lip_roll: .8, jaw_open: .05 }),
-  FF: shape({ lip_tuck: 1, upper_lip_raise_l: .1, upper_lip_raise_r: .1 }),
+  FF: shape({ lip_tuck: 1, upper_lip_raise_l: .35, upper_lip_raise_r: .35 }),
   TH: shape({ jaw_open: .17, lip_part: .3, lower_lip_depress: .34, upper_lip_raise_l: .14, upper_lip_raise_r: .14 }, { dental: 1 }),
   DD: shape({ jaw_open: .06, lip_part: .4, lower_lip_depress: .3 }, { alveolar: 1 }),
   kk: shape({ jaw_open: .18, lip_part: .35, lower_lip_depress: .1 }, { velar: 1 }),

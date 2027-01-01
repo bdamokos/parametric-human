@@ -8,7 +8,7 @@
 import { BufferAttribute, BufferGeometry, Color, MathUtils, Quaternion, Vector3 } from 'three';
 import { samePlace } from '../geometry.mjs';
 import { worldPoint } from '../math.mjs';
-import { createHelperDriver } from '../shared/helpers.mjs';
+import { createHelperDriver, wristCarrier } from '../shared/helpers.mjs';
 import { clamp, fittedSkin, lerp, mod, noise, reliefTile, step, surface, wear, worn } from './medical-kit.mjs';
 
 const { abs, atan2, ceil, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math, tau = 2 * PI;
@@ -218,7 +218,7 @@ function cast(context) {
   const smooth = material === 'plaster', dye = new Color(options.color ?? (smooth ? '#e9e4d8' : '#2f62ad')), seed = (side > 0 ? 3 : 8) + (smooth ? 20 : 0);
   const frame = armFrame(context), shape = form(context, frame), high = relief(shape, smooth, seed), { bones, skeleton } = figure;
   const { place, upper, lower, hub, girth, petalAt, beside, innerAt, skinAt, carried } = shape, wander = noise(seed + 4);
-  const joints = ['lowerarm', 'hand'].map(name => skeleton.bones.indexOf(bones[name + frame.s]));
+  const joints = [wristCarrier(frame.s.slice(1)), 'hand' + frame.s].map(name => skeleton.bones.indexOf(bones[name]));
   const carry = (t, turn) => { const share = clamp(carried(t, turn)); return share > .5 ? [[joints[1], share], [joints[0], 1 - share]] : [[joints[0], 1 - share], [joints[1], share]]; };
   const point = (t, turn, r) => frame.world(...place(t, turn, r));
   // How far the tape stays behind each rim, where the stockinette shows.

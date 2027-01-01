@@ -32,6 +32,9 @@ const twist = (q, axis) => q.w < 0 ? 2 * Math.atan2(-q[axis], -q.w) : 2 * Math.a
 const turn = (axis, angle) => new Quaternion().setFromAxisAngle(unitAxis[axis], angle);
 const cache = new WeakMap();
 
+/** How much of the skin on a joint counts as the palm and back of a hand. The joint half-way in the wrist carries both. */
+export const palmShare = (name, side) => name === 'hand_' + side ? 1 : name === 'hand_half_' + side ? .5 : 0;
+
 // The neutral hand hangs with a cascade: each finger bends a little more
 // than the one before it, and the thumb rests beside the index finger.
 export function handModel(skeleton, side) {
@@ -171,7 +174,7 @@ function build(skeleton, s) {
       bone.quaternion.copy(local);
     }
     syncHelpers(hinges);
-    hand.updateMatrixWorld(true);
+    hand.updateWorldMatrix(false, true);
     return angles.length;
   }
 

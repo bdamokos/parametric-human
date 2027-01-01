@@ -1,5 +1,6 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { plain } from '../geometry.mjs';
+import { wristCarrier } from '../shared/helpers.mjs';
 
 // A cuff is wider than the wrist in it. It drops until its upper side lies on
 // the wrist, and hangs open below. A hanging arm wears it evenly all round.
@@ -8,13 +9,15 @@ const { smoothstep } = MathUtils;
 export const bared = .10;
 
 // Further in the arm is drawn a little thinner, so that it stays inside the
-// sleeve when the wrist bends or turns. `depth` is how far a vertex lies in it.
-export function slim({ geometry: { index, userData: { fullPosition }, attributes: { position, normal } } }, depth) {
+// sleeve when the wrist bends or turns. `depth` is how far a vertex lies in it. A short
+// sleeve is `close`: the arm draws in sooner, and more towards the shoulder, whose skin
+// moves farther than the cloth when the arm goes up.
+export function slim({ geometry: { index, userData: { fullPosition }, attributes: { position, normal } } }, depth, close = false) {
   const p = new Vector3(), n = new Vector3(), used = new Uint8Array(position.count);
   for (const i of index.array) used[i] = 1;
   for (let i = 0; i < used.length; i++) {
     if (!used[i]) continue;
-    const by = .005 * smoothstep(depth(i), .012, .035) + .006 * smoothstep(depth(i), .030, .060);
+    const deep = depth(i), d = close ? 2.5 * deep : deep, by = .005 * smoothstep(d, .012, .035) + .006 * smoothstep(d, .030, .060) + (close ? .016 * smoothstep(deep, .02, .045) : 0);
     if (!by || position.getX(i) !== fullPosition.getX(i) || position.getY(i) !== fullPosition.getY(i)) continue;
     p.fromBufferAttribute(position, i).addScaledVector(n.fromBufferAttribute(normal, i), -by);
     position.setXYZ(i, p.x, p.y, p.z);
@@ -71,7 +74,7 @@ export function* cuffRest({ skeleton, bones, root }, panels, { points, geometry:
     }
     // The wrist, which the hand can bend and the forearm can turn. Edges of its
     // skin that leave a stretch or pass the rim count up to where they do.
-    const { skinIndex, skinWeight } = attributes, joints = new Map(), lower = skeleton.bones.indexOf(bones['lowerarm_' + side]);
+    const { skinIndex, skinWeight } = attributes, joints = new Map(), lower = skeleton.bones.indexOf(bones[wristCarrier(side)]);
     const blend = (i, share = 1) => [0, 1, 2, 3].map(k => ({ joint: skinIndex.getComponent(i, k), w: share * skinWeight.getComponent(i, k), at: new Vector3().fromArray(points, 3 * i) }))
       .filter(({ joint, w }) => w && joints.set(joint, new Matrix4()));
     // The cuff itself with the heel of the hand, which a bent wrist brings back into

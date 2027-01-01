@@ -1,18 +1,11 @@
 // Ready-made motions for bakeClip, played by the solvers on a figure.
 import { Vector3 } from 'three';
-import { motionStates } from '../shared/cloth.mjs';
 import { createHelperDriver } from '../shared/helpers.mjs';
 import { createChannelMixer } from '../solvers/channel-mixer.mjs';
 import { evaluateLocomotionPose, planFootsteps } from '../solvers/footstep-pose.mjs';
 import { createIdleLife } from '../solvers/idle-life.mjs';
 import { planStanding } from '../solvers/ways-to-stand.mjs';
 import { evaluateSitToStandPose, planSitToStand } from '../solvers/sit-to-stand.mjs';
-
-// What follows the joints once a solver has turned them: the helper joints, and shoes, which bend with the toes.
-const followers = human => {
-  const drive = createHelperDriver(human);
-  return () => { drive(); motionStates.get(human)?.tread(); };
-};
 
 /**
  * One stride at a steady pace, as a loop. `speed` in m/s defaults to the
@@ -22,7 +15,7 @@ const followers = human => {
  */
 export function walking(human, { name = 'walk', speed, walker, carrying, travel = false } = {}) {
   human.setPose({ surfaceY: 0 });
-  const at = new Vector3(), { skeleton, root } = human, helpers = followers(human), carrier = skeleton.bones.find(bone => !bone.parent?.isBone);
+  const at = new Vector3(), { skeleton, root } = human, helpers = createHelperDriver(human), carrier = skeleton.bones.find(bone => !bone.parent?.isBone);
   const { age } = human.recipe, able = age === undefined ? walker : { age, ...walker };
   const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 14 }, variability: 0, ...speed && { speed }, ...able && { walker: able }, ...carrying && { carrying } });
   const sample = t => { evaluateLocomotionPose(skeleton, plan, t); helpers(); root.updateMatrixWorld(true); };
@@ -51,7 +44,7 @@ export function walking(human, { name = 'walk', speed, walker, carrying, travel 
 export function chairTransfer(human, { name, direction = 'rise', hold = .3, walker, ...options } = {}) {
   human.setPose({ surfaceY: 0 });
   const { skeleton, recipe: { age } } = human, able = age >= 14 ? { age, ...walker } : walker;
-  const helpers = followers(human), plan = planSitToStand({ skeleton, direction, ...able && { walker: able }, ...options });
+  const helpers = createHelperDriver(human), plan = planSitToStand({ skeleton, direction, ...able && { walker: able }, ...options });
   return { name: name ?? (direction === 'rise' ? 'stand_up' : 'sit_down'), duration: plan.duration + 2 * hold, extras: { seat: plan.seat }, begin: () => human.setPose({ surfaceY: 0 }), pose(t) {
     evaluateSitToStandPose(skeleton, plan, Math.max(0, Math.min(plan.duration, t - hold)));
     helpers();

@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
+import { glance } from '../geometry.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { generator } from '../strands.mjs';
 import { WHITE } from './ageing.mjs';
@@ -268,7 +269,7 @@ export function* follicleLayer({ figure, own }, fit, { color, cover, pale }) {
       g.userData.under = from;
       g.morphAttributes = {};
       if (source.morphAttributes.position) g.morphAttributes.position = source.morphAttributes.position.map(target => {
-        const moved = pick(target);
+        const moved = pick(glance(target));
         return moved.array.some(Boolean) ? moved : still;
       });
       g.morphTargetsRelative = source.morphTargetsRelative;

@@ -31,7 +31,7 @@ export function pantsPattern(spec) {
       const fit = trouserBlock(figure, bodies[0], spec, share, options);
       fit.wear = wear;
       const worn = maternity(figure, 'bottom', options.maternity);
-      fit.belly = bump(figure, { ease: .009, fall: .9 });
+      fit.belly = bump(figure, { ease: .009, fall: .9, fitted: true });
       fit.dip = dip(figure, worn);
       fit.panel = panelSeam(figure, worn, spec.waist);
       if (fit.stack) trouserBreak(figure, fit, spec);

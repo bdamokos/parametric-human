@@ -367,29 +367,31 @@ function tufts(hair, field, low, count, course, size, key, feather = 5) {
 // that is graded by hand runs on down to the nape, about a centimetre under the lobes.
 // Seen from the middle of the head the neck soon gives way to the shoulders, and strands
 // would jump down to them. They end above that place, and the roots in the skin,
-// `painted`, go on alone.
+// `painted`, go on alone. Clippers clear the skin behind the ear, and scissors leave
+// the hair `near` it.
 const napes = new WeakMap();
-function napeField(field) {
+function napeField(field, near = 0) {
+  const { front, back, lower } = field.ear, key = near ? field.ear : field, corner = .4 - .2 * near;
   if (field.wrapped) return field;
-  if (napes.has(field)) return napes.get(field);
-  const { front, back, lower } = field.ear, lobe = field.at(facing((front + back) / 2, lower), 0).y;
+  if (napes.has(key)) return napes.get(key);
+  const lobe = field.at(facing((front + back) / 2, lower), 0).y;
   const under = (angle, ends) => {
     let y = lower + .4;
     while (y > -.9 && !ends(facing(angle, y))) y -= .01;
     return y;
   };
-  const below = drop => d => field.at(d, 0).y < lobe - drop, sides = [back + .4, PI];
+  const below = drop => d => field.at(d, 0).y < lobe - drop, sides = [back + corner, PI];
   const [side, middle] = sides.map((angle, i) => under(angle, below([4, 11][i])));
   const [sideHeld, middleHeld] = sides.map((angle, i) => max([side, middle][i], under(angle, d => below(24)(facing(angle, max(-.98, d.y - .13))))));
   const line = (side, middle) => Object.assign(angle => {
     const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau)), high = field.outline(angle);
-    // As ragged as the line it leaves.
-    const down = lerp(side, middle, smoothstep(a, back + .4, PI)) + .5 * (high - field.outline(angle + .2));
-    return lerp(high, min(high, down), smoothstep(a, back + .04, back + .36));
+    // As ragged as the line it leaves. That is too steep close to an ear.
+    const down = lerp(side + .07 * near, middle, smoothstep(a, back + corner, PI)) + .5 * (1 - near) * (high - field.outline(angle + .2));
+    return lerp(high, min(high, down), smoothstep(a, back + .04 - .08 * near, back + corner - .04));
   }, field.outline);
   const outline = line(sideHeld, middleHeld), painted = line(side, middle);
   const low = { ...field, outline, inside: insideDistance(outline), painted, graded: insideDistance(painted), roots: Object.assign(angle => min(painted(angle), field.roots(angle)), painted) };
-  napes.set(field, low);
+  napes.set(key, low);
   return low;
 }
 
@@ -653,17 +655,21 @@ const sidePart = cut({
   flow: (d, off) => mix(fall(d, .75), mix(from(d, off), parting(d) < 0 ? v(-1, .1, -.3 - .55 * front(d)) : closing(d, v(1, -.5, -.45), v(-1, .1, -.6)), parted(d)), top(d)),
 });
 
-// The original short style: a neat crop parted on the right, clipped at the
-// sides, its top brushed across with a low crest over the brow.
+// The original short style: a neat crop parted on the right, its top brushed across
+// with a low crest over the brow. Scissors leave two centimetres of hair on the back of
+// the head and shorten it to six or seven millimetres at the nape, where the outline
+// runs into the neck and the hair still hides the skin. Over an ear they cut it shorter.
+// At the hairline it lies flat, or it would throw a dark shadow over the ears.
 const cropParting = d => -d.x - .3 - .1 * smoothstep(-d.z, -.4, .5) + cropDrift(.6 - .7 * d.z);
+const cropSides = (d, rim) => lerp(tapered(rim, 11 - 6 * exp(-(((abs(atan2(d.x, d.z)) - 1.36) / .16) ** 2)), 28, .34), tapered(rim, 6.5, 27, .6), smoothstep(-d.z, .45, .8));
 const crop = cut({
-  field: napeField,
+  field: field => napeField(field, 1),
   beside: off(cropParting), line: z => cropParting(v(0, 0, z)),
-  count: 5000, seed: 131, stray: .14, even: .45, soft: .11, edge: raised, wisps: 260, down: 1700, layers: [.7, 1.04],
+  count: 3800, seed: 131, stray: .1, even: .4, soft: .11, wisps: 300, down: 1700, layers: [.7, 1.04],
   bed: d => 1 - parted(d) * (1 - smoothstep(abs(cropParting(d)), .01, .1)),
-  density: (d, rim) => (1 - .4 * top(d) * smoothstep(abs(cropParting(d)), .03, .12)) * thinned(d, rim),
-  length: (d, rim) => lerp(graded(d, rim, 5, 17, .45), cropParting(d) < 0 ? 40 : lerp(30, 24, parted(d)), top(d)),
-  volume: (d, rim) => lerp(1 + .18 * graded(d, rim, 5, 17, .45),
+  density: d => 1 - .4 * top(d) * smoothstep(abs(cropParting(d)), .03, .12),
+  length: (d, rim) => lerp(cropSides(d, rim), cropParting(d) < 0 ? 40 : lerp(30, 24, parted(d)), top(d)),
+  volume: (d, rim) => lerp((1 + .17 * cropSides(d, rim)) * tapered(rim, .5, 1, .2 + .3 * nape(d)),
     (4.5 + 3 * front(d) * smoothstep(-cropParting(d), -.05, .25)) * flat(d, cropParting), top(d)),
   lift: d => lerp(.5, .3 + .35 * front(d) * smoothstep(-cropParting(d), -.1, .02), top(d)),
   flow: (d, off) => mix(fall(d, .6), mix(from(d, off), cropParting(d) < 0 ? v(1, .1, -.2 - .3 * front(d)) : closing(d, v(-1, -.5, -.4), v(1, .1, -.5)), parted(d)), top(d)),

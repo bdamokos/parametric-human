@@ -3,7 +3,7 @@
 // forehead into the lengths on their side.
 import { MathUtils } from 'three';
 import { generator } from '../strands.mjs';
-import { v } from './kit.mjs';
+import { average, v } from './kit.mjs';
 import { measureSkin } from './short.mjs';
 
 const { sin, cos, abs, sqrt, PI } = Math, { lerp, smoothstep } = MathUtils;
@@ -40,8 +40,7 @@ export function* brow({ cards }, figure, fit, low, { part = 0, seed = 1, tuck = 
     }, -1, () => 0, random);
     for (let c = 2 * start / 3 + 1; open && c < cards.uv.length; c += 2) cards.uv[c] = lerp(.45 * open, 1, cards.uv[c]);
     // A dark root on bare skin would read as a tick.
-    let mean = 0;
-    for (let c = start; c < colors.length; c++) mean += colors[c] / (colors.length - start);
+    const mean = average(colors, start);
     for (let c = start; c < colors.length; c++) colors[c] = lerp(colors[c], mean, .6 + .4 * open) * lerp(1, 1.2 / mean, .7);
   }
   if (cards.fine) cards.fine.grown = [first, cards.positions.length / 3];

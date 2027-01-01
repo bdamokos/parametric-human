@@ -15,7 +15,7 @@ import { attachTargets } from '../src/geometry.mjs';
 import { readBareFeet } from '../src/shared/bare-feet.mjs';
 import { poseLeg, rigFor } from '../src/solvers/locomotion-rig.mjs';
 
-const { max, min, abs, hypot } = Math, folder = process.env.HUMAN_BASES;
+const { max, min, abs, hypot, atan2, PI } = Math, folder = process.env.HUMAN_BASES;
 const skip = folder ? false : 'set HUMAN_BASES to a folder with female_base.glb and male_base.glb';
 const bases = {}, load = sex => bases[sex] ??= loadHuman(join(folder, sex + '_base.glb'));
 const skinOf = (figure, level = 0) => figure.lod[level].find(mesh => mesh.material.name === 'Human_skin');
@@ -282,6 +282,34 @@ test('a raised heel bends the foot at the ball without a neck behind it', { skip
     solver.dispose();
     figure.dispose();
   }
+}));
+
+// Skin weights of its own for the tendon once gave the back of a raised heel two corners with a flat piece between them.
+test('the skin above a raised heel bends in one place', { skip }, () => both(async sex => {
+  const figure = await standing(sex), solver = createFootBiomechanics(figure), skin = skinOf(figure), { index } = skin.geometry;
+  for (const raise of [40, 50]) {
+    figure.setPose({ surfaceY: 0 });
+    raiseHeels(figure, { l: raise, r: raise });
+    solver.update();
+    figure.root.updateMatrixWorld(true);
+    // The outline of the back of the leg from the side, every 4 mm from just below the ankle to 9 cm above it.
+    const ankle = figure.bones.foot_l.getWorldPosition(new Vector3()), points = [], behind = Array(28).fill(-Infinity);
+    const at = i => points[i] ??= skin.getVertexPosition(i, new Vector3()).applyMatrix4(skin.matrixWorld).sub(ankle).multiplyScalar(1e3);
+    for (let f = 0; f < index.count; f += 3) {
+      const own = [0, 1, 2].map(k => at(index.getX(f + k)));
+      if (own.some(p => abs(p.x) > 60 || p.y < -60 || p.y > 130)) continue;
+      for (let k = 0; k < 3; k++) for (let n = 0; n < behind.length; n++) {
+        const a = own[k], b = own[(k + 1) % 3], part = (4 * n - 20 - a.y) / (b.y - a.y);
+        if (part >= 0 && part <= 1) behind[n] = max(behind[n], -a.z - part * (b.z - a.z));
+      }
+    }
+    // How far it turns from one 12 mm to the next. Past the sharpest place it may only straighten.
+    const way = n => atan2(behind[n + 3] - behind[n], 12) * 180 / PI, turns = behind.slice(6).map((_, n) => way(n + 3) - way(n));
+    let least = Infinity, again = 0;
+    for (const turn of turns.slice(turns.indexOf(max(...turns)))) { least = min(least, turn); again = max(again, turn - least); }
+    assert.ok(again < 8, `${sex}, heels up ${raise} degrees: a second bend of ${again.toFixed(1)} degrees above the first`);
+  }
+  solver.dispose();
 }));
 
 test('pads under weight go flat and wide, those without hang down round and narrow, with the same volume', { skip }, () => both(async sex => {

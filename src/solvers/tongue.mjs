@@ -49,15 +49,28 @@ function opening(body) {
     return lips.map((lip, j) => {
       const sign = j ? -1 : 1;
       const profile = Array.from({ length: 41 }, (_, i) => {
-        let low = Infinity, corner = Infinity, front = Infinity, at;
+        let low = Infinity, corner = Infinity, front = Infinity;
+        const near = [];
         for (const p of lip) {
           const dx = Math.abs(p.x - (i - 20));
-          if (dx > 3) continue;
-          low = Math.min(low, sign * p.z);
-          front = Math.min(front, p.y);
-          const edge = sign * p.z + .8 * p.y + .15 * dx ** 2;
-          if (edge < corner) { corner = edge; at = p; }
+          if (dx > 3.7) continue;
+          // Points come and go at the sides by degrees, so that nothing jumps when they do.
+          const aside = 12 * Math.max(0, dx - 2.5) ** 2;
+          low = Math.min(low, sign * p.z + aside);
+          front = Math.min(front, p.y + aside);
+          const edge = sign * p.z + .8 * p.y + .15 * dx ** 2 + aside;
+          corner = Math.min(corner, edge);
+          near.push([p, edge]);
         }
+        // The edge runs between the points that are almost as far out as the outermost.
+        const at = vec();
+        let all = 0;
+        for (const [p, edge] of near) {
+          const w = Math.exp((corner - edge) / .2);
+          at.addScaledVector(p, w);
+          all += w;
+        }
+        at.divideScalar(all);
         return { low, corner, front, at };
       });
       return (x, key) => {

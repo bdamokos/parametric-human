@@ -136,11 +136,13 @@ export function readConfig(value, folder = '.') {
 /** The targets of one base that stay, in the order of the base. */
 export function keptTargets(declared, { morphs: wanted }, where) {
   const known = { identity: new Set([...identity, ...declared.identity]), expression: new Set([...expression, ...declared.expression]) };
-  return Object.fromEntries(['identity', 'expression'].map(kind => {
+  const kept = Object.fromEntries(['identity', 'expression'].map(kind => {
     const names = wanted[kind];
     if (names === 'all' || names === 'none') return [kind, names === 'all' ? [...declared[kind]] : []];
     const odd = names.find(name => !known[kind].has(name));
     if (odd) throw wrong('Unknown ' + kind + ' target ' + odd + ' in ' + where + '. Expected ' + [...known[kind]].join(', '));
     return [kind, declared[kind].filter(name => names.includes(name))];
   }));
+  // Shapes that a pose drives stay with any other target. A base without targets costs figures no memory for them.
+  return { ...kept, pose: kept.identity.length || kept.expression.length ? [...declared.pose ?? []] : [] };
 }

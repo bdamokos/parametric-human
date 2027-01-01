@@ -27,7 +27,7 @@ A sample has the `thing` for `moveAid`, with its `roll` and the `loads` on both 
 
 ## How it works
 
-1. **Way.** The axle trails the grip, so it cuts corners. The arm hangs back and nearly straight, with the hand behind the hip.
+1. **Way.** The axle trails the grip, so it cuts corners. The arm hangs back, a little out and nearly straight, with the hand behind the hip, so that the heel in front of the case stays clear of it. Behind a tall person the case stands steeper, and rolls further out to the side.
 2. **Wheels.** Each wheel is a stiff, damped spring on the ground below it, and lifts off when it is unloaded. The case has its mass, its height and its inertia about the line it rolls along. On two wheels a case rocks once it is pulled fast enough, because every turn of its path tips it over one wheel ([Facchini, Sekimoto and du Pont 2017](https://doi.org/10.1098/rspa.2017.0076)).
 3. **Hand.** The rocking case swings its grip from side to side. The hand gives way like a soft spring, and the wrist and the elbow follow.
 4. **Trunk.** The loaded shoulder and hip stay back, the lower back bends and straightens further with each stride than in a free walk, and the trunk leans away from the side to which the case pulls.

@@ -13,11 +13,14 @@ const vowels = {
 
 // Consonants by the contact they need. `lips` is a closure or a bite, `tongue`
 // a posture of the tongue and `teeth` how firmly the jaw brings them together.
+// In t the jaw is nearly as `high` as in s, and in d a little lower (Mooshammer et al. 2007).
 const places = {
   bilabial: { lips: 'seal' },
   labiodental: { lips: 'bite' },
   dental: { tongue: 'dental' },
   alveolar: { tongue: 'alveolar' },
+  t: { tongue: 'alveolar', high: 1 },
+  d: { tongue: 'alveolar', high: .5 },
   sibilant: { tongue: 'sibilant', teeth: 1 },
   postalveolar: { tongue: 'postalveolar', teeth: .8, round: .62 },
   alveolopalatal: { tongue: 'postalveolar', teeth: .8 },
@@ -28,7 +31,7 @@ const places = {
   free: {},
 };
 const consonants = {
-  bilabial: 'p b m ɓ ʙ', labiodental: 'f v ɱ ⱱ', dental: 'θ ð', alveolar: 't d n l r ɾ ɗ ɬ ɮ ɺ',
+  bilabial: 'p b m ɓ ʙ', labiodental: 'f v ɱ ⱱ', dental: 'θ ð', alveolar: 'n l r ɾ ɬ ɮ ɺ', t: 't', d: 'd ɗ',
   sibilant: 's z', postalveolar: 'ʃ ʒ', alveolopalatal: 'ɕ ʑ', retroflex: 'ʈ ɖ ɳ ɭ ɽ',
   palatal: 'c ɟ ɲ ç ʝ ʎ ʄ', velar: 'k ɡ ŋ x ɣ ɠ ʟ', uvular: 'q ɢ ɴ χ ʁ ʀ ʛ', free: 'h ɦ ʔ ħ ʕ ʜ ʢ',
 };

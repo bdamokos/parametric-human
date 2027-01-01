@@ -85,7 +85,13 @@ export function wearsChain(figure, { anchor, strands, pieces, turning, contacts 
     mesh.bind(skin, mesh.bindMatrix);
     mesh.updateMatrixWorld(true);
   }
-  const lifted = () => { for (const { mesh } of pieces) mesh.morphTargetInfluences?.splice(0, 2, ...on ? [0, 0] : lift); };
+  const lifted = () => {
+    for (const { mesh } of pieces) {
+      mesh.morphTargetInfluences?.splice(0, 2, ...on ? [0, 0] : lift);
+      // A solved chain already lies on the skin of a raised arm.
+      if (on) mesh.morphTargetInfluences?.fill(0, 2);
+    }
+  };
   function awake(active) {
     if (active === on) return;
     on = active;

@@ -1,6 +1,7 @@
 // Time in seconds. Plan once, then evaluate the expression, its social
 // display and any interruption before applying the camera's detail level.
 import { laughs, sampleLaugh } from './laugh.mjs';
+import { createRandom } from '../shared/random.mjs';
 import { keyOf } from '../shared/seeded.mjs';
 
 const channels = [
@@ -27,12 +28,7 @@ const signed = x => Math.max(-1, Math.min(1, finite(x ?? 0)));
 function randomStream(seed) {
   let bits = 2166136261;
   for (const c of String(seed)) bits = Math.imul(bits ^ c.codePointAt(0), 16777619);
-  return () => {
-    bits = (bits + 0x6d2b79f5) | 0;
-    let x = Math.imul(bits ^ bits >>> 15, bits | 1);
-    x ^= x + Math.imul(x ^ x >>> 7, x | 61);
-    return ((x ^ x >>> 14) >>> 0) / 4294967296;
-  };
+  return createRandom(bits);
 }
 
 // A cause biases the mixture. It cannot be inferred from the visible face.
@@ -155,7 +151,7 @@ function pose(rise, actions, pitch, yaw, tilt, nod, blink, bias = 0) {
 // alike for a plain raise: the arch alone looks angry.
 const scores = {
   neutral: pose(.55, {}, 0, 0, 0, 0, 1),
-  contentment: pose(2.1, { smile_duchenne: .34, lid_tighten: .06, inner_brow_raise: .06, brow_raise: .06, lip_press: .05 },
+  contentment: pose(1.5, { smile_duchenne: .34, lid_tighten: .06, inner_brow_raise: .06, brow_raise: .06, lip_press: .05 },
     -2, 1, 2, -1, .84),
   warm_affection: pose(1.35, { smile_duchenne: .95, smile_social_l: .1, smile_social_r: .03, lip_part: .1 }, 1, -2, 5, 2, 1.15),
   amused_smirk: pose(.49, { smile_duchenne: .12, smile_social_l: .71, smile_social_r: .05, dimpler_smirk_l: .28,

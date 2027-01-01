@@ -5,6 +5,7 @@ import json
 import numpy as np
 from scipy.spatial import cKDTree
 
+import forearm
 import trims
 from figure import ARM, HAND
 from mesh import degree, distance, edges, half_edges, normals, open_edges, smoothstep, sum_of_neighbours, unit
@@ -312,7 +313,8 @@ def shirt_weights(figure, position, joints, weights, seam):
         add('upperarm_twist_01', limb*(1-flex)*(1-early))
         add('upperarm_twist_02', limb*(1-flex)*(early-late))
         add('upperarm', limb*(1-flex)*late)
-        add('lowerarm', limb*flex)
+        for name, part in zip(forearm.STATIONS, forearm.cloth(forearm.along(position, elbow, hand)).T):
+            add(name, limb*flex*part)
     # Four joints a point. What the fifth would have had comes off all of them,
     # so that no share jumps from one point to the next.
     order = np.argsort(-dense, 1, kind='stable')[:, :5]

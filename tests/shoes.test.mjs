@@ -56,6 +56,24 @@ for (const file of folder ? await readdir(folder) : []) {
     }
     figure.dispose();
   });
+  // The lower edge of the lining moved with a ring of the shaft 9 mm above it, and came out through the leather.
+  test(file + ' keeps the lining of a boot inside its shaft when the heel comes up', async () => {
+    const figure = assembleHuman(await loadHuman(join(folder, file)), { wardrobe: ['bermuda_shorts', 'chelsea_boot'] });
+    const boot = figure.lod[0].find(mesh => mesh.material.name === 'Garment_feet'), { index, attributes: { position } } = boot.geometry;
+    // Leather and lining are one piece, the largest one. Ribs, seams and the tab lie in the leather by design.
+    const root = Uint32Array.from({ length: position.count }, (_, i) => i), of = i => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; };
+    for (let k = 0; k < index.count; k += 3) for (const j of [1, 2]) root[of(index.getX(k + j))] = of(index.getX(k));
+    const size = new Map();
+    for (let i = 0; i < position.count; i++) size.set(of(i), (size.get(of(i)) ?? 0) + 1);
+    const most = Math.max(...size.values()), top = Math.max(...Array.from({ length: position.count }, (_, i) => position.getY(i)));
+    const shaft = (_, ids) => ids.every(i => size.get(of(i)) === most && position.getY(i) > top - .08), touch = () => firstCrossing([boot], [boot], { includeA: shaft, includeB: shaft });
+    assert.equal(touch(), null, 'the lining touches the leather at rest');
+    figure.setPose({ joints: { ankle_l: { flex: 45 }, ankle_r: { flex: 20 } } });
+    figure.root.updateMatrixWorld(true);
+    assert.equal(touch()?.point, undefined, 'the lining comes through the shaft');
+    figure.dispose();
+  });
+
   test(file + ' leather breaks over the ball as the heel comes up, foam swells above the floor, and both spring back', async () => {
     const base = await loadHuman(join(folder, file)), stand = { surfaceY: 0 };
     const rise = { surfaceY: 0, joints: { hip_l: { raise: 20 }, knee_l: { flex: 45 }, ankle_l: { flex: 10 } } };

@@ -7,7 +7,7 @@ export { createGazeDriver } from './gaze.mjs';
 export { groundPose, supportHeights, restingHeight } from './support-fit.mjs';
 export { rebind } from './rebind.mjs';
 export { definePlugin } from './plugins.mjs';
-export { fittedPositions, transferSkin, bindGarment, cutGarment, hideCovered } from './garment.mjs';
+export { fittedPositions, transferSkin, bindGuest as bindGarment, cutGarment, hideCovered } from './garment.mjs';
 export { createLibrary, library } from './library.mjs';
 export { setWatchTime } from './accessories.mjs';
 export { hangs, figureContact } from './accessories/hang.mjs';

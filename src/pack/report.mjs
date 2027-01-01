@@ -14,12 +14,13 @@ export function featuresOf(source, { kind, packed, targets: left }, { makeup }) 
 }
 
 /** What a target gives up against the full base, in words. */
-export function losses({ morphs, clothes, textures }, { identity, expression }, adults) {
+export function losses({ morphs, clothes, textures }, { identity, expression, pose }, adults) {
   const has = name => expression.includes(name), lost = [];
   if (!speech.every(has)) lost.push('speech, facialExpression scores, whole-face smiles, conversation faces, the smile fold that tears follow, the raised brow over a drooping lid');
   if (!has('blink') || !has('blink_l') || !has('blink_r')) lost.push('blinking and drooping lids');
   if (!has('jaw_open')) lost.push('lip-sync');
   if (adults && !targets.identity.every(name => identity.includes(name))) lost.push('build presets, fitPerson, the bodies of samplePeople');
+  if (adults && !pose.length) lost.push('the smooth shoulder of a raised arm');
   if (!clothes && adults) lost.push('clothes that were sewn with the base');
   if (textures === false) lost.push('images, brows, lashes and the detailed mouth, as in a base of low quality');
   return lost;

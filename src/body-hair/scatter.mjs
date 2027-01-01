@@ -3,11 +3,12 @@
 import { Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { facing, unit } from '../shared/facing.mjs';
+import { generator } from '../shared/random.mjs';
 import { bodyChart } from './chart.mjs';
 
 const { abs, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
 /** Repeatable numbers from 0 to 1. */
-export const random = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+export { generator as random };
 
 /** Smooth noise about 0 on points in space, mostly within -1 to 1, with bumps of about `size` metres. */
 export function noise(next, size) {
@@ -62,7 +63,7 @@ const COLUMNS = { root: 3, normal: 3, flow: 3, lift: 1, bend: 1, length: 1, widt
  */
 export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garments = [], exclude } = {}) {
   const { points, normals } = restingSkin(mesh), { geometry } = mesh, { position, skinIndex, skinWeight } = geometry.attributes, index = geometry.index.array, count = points.length / 3;
-  const chart = bodyChart(skeleton, points, normals, geometry.attributes), next = random(seed ^ 0x2b0d7), size = skinIndex.itemSize;
+  const chart = bodyChart(skeleton, points, normals, geometry.attributes), next = generator(seed ^ 0x2b0d7), size = skinIndex.itemSize;
   const p = new Vector3(), n = new Vector3(), flow = new Vector3(), side = new Vector3(), bones = [], amounts = [];
   const at = i => {
     bones.length = amounts.length = 0;

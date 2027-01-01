@@ -5,6 +5,7 @@
 // both guides name the back of the upper arm.
 import { Color, Matrix4, Vector3 } from 'three';
 import { worldPoint } from '../math.mjs';
+import { RAISED } from '../shared/raised-arm.mjs';
 import { clamp, fittedSkin, flatMap, lerp, mixed, mod, noise, picture, reliefTile, sleevesOn, step, surface, wear, worn } from './medical-kit.mjs';
 
 const { abs, atan2, cos, exp, hypot, max, min, PI, sin, sqrt } = Math, tau = 2 * PI;
@@ -236,24 +237,26 @@ function housing(skin, at, model) {
 // sheet a little off it. Once a pose is final, lay every point back on the skin.
 // What sticks to a stiff plate keeps its outline there, however the skin stretches.
 function follower(skin, laid, rigid, stiff) {
-  const { mesh: body } = skin, corners = new Map();
+  const { mesh: body } = skin, corners = new Map(), names = body.morphTargetDictionary ?? {}, raised = Object.values(RAISED).map(name => names[name]).filter(k => k !== undefined);
   for (const { places } of laid) for (const { parts } of places) for (const [i] of parts) corners.set(i, null);
   const more = rigid ? [rigid.below.middle, ...rigid.soles, ...rigid.below.ring.map(place => place.parts)] : [];
   if (stiff) for (const { parts } of stiff.below.ring) more.push(parts);
   if (stiff) for (let u = -32; u <= 32; u += 4) for (let v = -32; v <= 32; v += 4) more.push(stiff.at.below(u, v).parts);
   for (const parts of more) for (const [i] of parts) corners.set(i, null);
   const own = laid.map(({ mesh }) => mesh.geometry.attributes.position.array.slice()), normals = new Map([...corners.keys()].map(i => [i, new Vector3()]));
-  const a = new Vector3(), b = new Vector3(), p = new Vector3(), n = new Vector3(), { index } = skin, faces = [], blend = new Matrix4();
+  const a = new Vector3(), b = new Vector3(), p = new Vector3(), n = new Vector3(), bind = new Vector3(), { index } = skin, faces = [], blend = new Matrix4();
   for (let k = 0; k < index.length; k += 3) if (corners.has(index[k]) && corners.has(index[k + 1]) && corners.has(index[k + 2])) faces.push([index[k], index[k + 1], index[k + 2]]);
   for (const i of corners.keys()) corners.set(i, { bind: new Vector3().fromArray(skin.points, 3 * i), now: new Vector3() });
   return () => {
     // The skin as fitted, also where clothes tuck it in.
-    const { bones, boneInverses } = body.skeleton, { skinIndex, skinWeight } = body.geometry.attributes, matrices = new Map(), inverse = body.bindMatrixInverse;
+    const { bones, boneInverses } = body.skeleton, { skinIndex, skinWeight } = body.geometry.attributes, up = raised.filter(k => body.morphTargetInfluences[k]), matrices = new Map(), inverse = body.bindMatrixInverse;
     const joint = j => {
       if (!matrices.has(j)) matrices.set(j, new Matrix4().multiplyMatrices(bones[j].matrixWorld, boneInverses[j]).premultiply(inverse).multiply(body.bindMatrix));
       return matrices.get(j);
     };
-    for (const [i, { bind, now }] of corners) {
+    for (const [i, { bind: rest, now }] of corners) {
+      bind.copy(rest);
+      for (const k of up) bind.addScaledVector(p.fromBufferAttribute(body.geometry.morphAttributes.position[k], i), body.morphTargetInfluences[k]);
       now.set(0, 0, 0);
       for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k)) now.addScaledVector(p.copy(bind).applyMatrix4(joint(skinIndex.getComponent(i, k))), skinWeight.getComponent(i, k));
       normals.get(i).set(0, 0, 0);

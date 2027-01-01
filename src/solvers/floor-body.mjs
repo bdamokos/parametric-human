@@ -4,6 +4,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { drapes, motionPanels, wornLevels } from '../shared/cloth.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
+import { unposed } from '../shared/own-geometry.mjs';
 import { X, Y, Z, rotation, face, rigFor, setWorld } from './locomotion-rig.mjs';
 
 export const mix = (a, b, u) => a + (b - a) * u;
@@ -12,6 +13,8 @@ const basis = new Matrix4();
 
 // Trouser cloth between the skin and the floor, in metres.
 const CLOTH = .003;
+// How far skin is drawn in at a hem at most, in metres.
+const TUCK = .015;
 // How far a shin leans sideways over a planted sole, as a sine.
 const ASIDE = Math.sin(10 * Math.PI / 180);
 // What of the body can touch the floor, by the joint that leads a point.
@@ -127,7 +130,15 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
   // bears weight gives way, in `give`, until the trousers over it lie on the floor.
   const give = { seat: 0, near: 0, far: 0 }, skirts = new Set(motionPanels(human).filter(({ kind }) => kind === 'skirt').map(({ mesh }) => mesh));
   const bones = skeleton.bones.map(b => b.name), flags = {};
-  const p = V();
+  const p = V(), drawnIn = V();
+  // Under a skirt the skin is drawn in at the hem. On the floor all of it shows,
+  // down to the shoes, so there it counts as it was.
+  const shod = skirts.size ? human.lod[0].filter(({ material }) => material.name === 'Garment_feet').reduce((top, { geometry: { attributes: { position } } }) => { for (let i = 0; i < position.count; i++) top = Math.max(top, position.getY(i)); return top; }, -Infinity) : Infinity;
+  function place(mesh, i, full) {
+    if (!full || full.getY(i) < shod + .004) return mesh.getVertexPosition(i, p);
+    unposed(mesh, i, p).add(drawnIn.fromBufferAttribute(full, i)).sub(drawnIn.fromBufferAttribute(mesh.geometry.attributes.position, i));
+    return mesh.applyBoneTransform(i, p);
+  }
   function low(part, leg, near, drawn = false) {
     const s = leg && legs[leg].s, key = part + (s ?? ''), mine = flags[key] ??= Uint8Array.from(bones, name => PARTS[part].test(name) && (!s || name.endsWith('_' + s)));
     let least = Infinity;
@@ -136,14 +147,15 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
       for (const mesh of human.lod[0]) {
         const skin = mesh.material.name === 'Human_skin', shoe = mesh.material.name === 'Garment_feet';
         if (!mesh.isSkinnedMesh || !(skin || (drawn ? !shoe && /^Garment_/.test(mesh.material.name) && !skirts.has(mesh) : shoe && part === 'foot'))) continue;
+        const full = skin && part !== 'foot' && part !== 'hand' && skirts.size ? mesh.geometry.userData.fullPosition : null;
         const lead = leading(mesh), over = skin && !drawn && part !== 'hand' ? CLOTH : 0;
         const visit = i => {
           if (!mine[lead[i]]) return;
-          mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+          place(mesh, i, full).applyMatrix4(mesh.matrixWorld);
           if (within && p.distanceToSquared(from) > within) return;
           if (p.y - over < least) least = p.y - over;
         };
-        visitLowest(mesh, () => least + over, visit, mine);
+        visitLowest(mesh, () => least + over + (full ? TUCK : 0), visit, mine);
         if (skin && !drawn) hidden(mesh, visit, mine, lead);
       }
     });

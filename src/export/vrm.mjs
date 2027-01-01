@@ -2,6 +2,7 @@
 // the half-rotation joints as constraints. And VRM animations of its clips.
 // https://github.com/vrm-c/vrm-specification/tree/master/specification
 import { Quaternion, Vector3 } from 'three';
+import { contract } from '../contract.mjs';
 import { planFacialExpression, sampleFacialExpression } from '../solvers/facial-expression.mjs';
 import { checkClips } from './clips.mjs';
 import { writeGLB } from './glb.mjs';
@@ -72,6 +73,11 @@ export function writeVRM(rig, { meta, expressions = {}, extend, clips, ...option
     // joints of the upper arm hang on the limb itself and turn with it.
     for (const { name, follows } of rig.joints) {
       if (follows && index.has(follows.joint)) (gltf.nodes[index.get(name)].extensions ??= {}).VRMC_node_constraint = { specVersion: '1.0', constraint: { rotation: { source: index.get(follows.joint), weight: follows.share } } };
+    }
+    // The skin of a forearm takes its shares of the turn that the hand makes about it.
+    for (const [name, { follows, turn }] of Object.entries(contract.skeleton.helpers)) {
+      const hand = follows.replace('lowerarm', 'hand');
+      if (turn && index.has(name) && index.has(hand)) (gltf.nodes[index.get(name)].extensions ??= {}).VRMC_node_constraint = { specVersion: '1.0', constraint: { roll: { source: index.get(hand), rollAxis: 'Y', weight: turn } } };
     }
     const express = (weights, extra) => {
       const morphTargetBinds = where.morphNodes.flatMap(({ node, names }) => names.flatMap((name, k) => (weights[name] ? [{ node, index: k, weight: weights[name] }] : [])));

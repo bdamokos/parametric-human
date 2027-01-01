@@ -40,6 +40,8 @@ const SHUTS = .8;       // The jaw may take this share of a vowel to shut the te
 const BESIDE = .065, ALONG = .8; // They come together or part along another consonant, over this share of it and at least this long.
 const GAP = .1;         // Shorter gaps between sounds belong to them.
 const REOPEN = .05, CROSS = .025; // Least time between two contacts of one kind, or of two.
+const SWITCH = [.035, .07]; // From closed lips to a bite the lower lip has a longer way, as in *time for*. Slow speech gives it more time.
+const SOFT = .03;       // Rounding moves the whole mouth, so it comes and goes evenly over this many seconds more.
 export const SPEECH_EFFORTS = Object.freeze({
   normal: Object.freeze({ jaw: 1, lips: 1, round: 1, slow: 1 }),
   // How much further jaw and lips go when people speak clearly (Tang et al. 2015).
@@ -54,7 +56,7 @@ export const SPEECH_EFFORTS = Object.freeze({
 const groups = {
   jaw: { lead: .09, lag: .08, size: 1 },
   lips: { lead: .1, lag: .04, size: 4 },   // stretch, part, lower lip, upper lip
-  round: { lead: .1, lag: .08, size: 3 },  // pucker, funnel, narrow
+  round: { lead: .1, lag: .12, size: 3 },  // pucker, funnel, narrow
   body: { lead: .08, lag: .05, size: 3 },  // tongue low, back, palatal
 };
 
@@ -65,27 +67,29 @@ function vowelShape([open, back, round], careful) {
   return {
     // Rounded lips close in over the jaw, less so the lower it is: ɒ stays open. In
     // running speech they come forward little at the back, and more at the front,
-    // where lips alone part y from i.
-    jaw: [.05 + .33 * open * (1 - .25 * round) + .03 * round + .07 * spread],
-    lips: [.35 * spread, .2 + .1 * spread - .15 * round, .06 + .3 * spread + .16 * open * (1 - round) - .06 * round, 0],
+    // where lips alone part y from i. In i the jaw is as high as in u, behind spread lips.
+    jaw: [.05 + .33 * open * (1 - .25 * round) + .03 * round + (.03 + .16 * open) * spread],
+    lips: [.5 * spread, .2 + .1 * spread - .15 * round, .06 + (.13 + .35 * open) * spread + .16 * open * (1 - round) - .06 * round, 0],
     // A careful speaker rounds them fully: small and far forward in u, open in ɒ.
     round: mix([(.6 - .2 * back) * (1 - .5 * open), .12 + .2 * open, .1 + .15 * open], [.85 - .15 * open, .25 + .15 * open, .2 - .2 * open], careful + (1 - careful) * EVERYDAY * (1 - .3 * open)).map(x => x * round),
     body: [ease((open - .3) / .7), back * (1 - .55 * open), (1 - back) * (1 - open) ** 2],
   };
 }
 // Lips and jaw of a consonant, with the pull they have on their neighbours.
-function consonantShape({ lips, tongue, teeth = 0, round = 0, back = 0, lift = 0 }, careful) {
+function consonantShape({ lips, tongue, teeth = 0, high = 0, round = 0, back = 0, lift = 0 }, careful) {
   const shape = {};
   if (teeth) shape.jaw = [.02, .8];
   else if (lips) shape.jaw = [.03, .7];
   else if (tongue === 'velar') shape.jaw = [.15, .35];
-  else if (tongue) shape.jaw = [tongue === 'dental' ? .16 : .07, .6];
+  else if (tongue) shape.jaw = [tongue === 'dental' ? .16 : .07 - .04 * high, .6 + .4 * high];
   if (tongue === 'sibilant') shape.lips = [.16, .2, .6, .2, .7];
   else if (tongue === 'dental') shape.lips = [0, .22, .24, .07, .5];
   else if (tongue === 'alveolar') shape.lips = [0, .35, .26, 0, .4];
-  else if (round) shape.lips = [0, .1, .05, .05, .6];
+  else if (round) shape.lips = teeth ? [0, .2, .4, .25, .6] : [0, .1, .05, .05, .6];
   // r and sh round a little and hardly come forward, unless spoken with care; ʷ does both.
-  if (round) shape.round = [...mix([.35 * round * round, .5 * round, teeth ? 0 : .6 * round], [.8 * round, .7 * round, teeth ? 0 : .5 * round], careful + (1 - careful) * EVERYDAY), .85];
+  if (round) shape.round = [...mix([(teeth ? .28 : .35) * round * round, .5 * round, teeth ? 0 : .6 * round], [(teeth ? .65 : .8) * round, .7 * round, teeth ? 0 : .5 * round], careful + (1 - careful) * EVERYDAY), .85];
+  // People let go of the rounding between two rounded vowels, or a hiss would sit in a hole.
+  else if (tongue === 'sibilant') shape.round = [0, 0, 0, .3];
   if (back || lift) shape.body = [0, back, lift, .6];
   return shape;
 }
@@ -247,7 +251,7 @@ function gestures(sounds, wanted, slow, attack, release, { room = () => Infinity
   list.forEach((g, i) => {
     const half = max(HOLD, g.until - g.at) / 2, before = list[i - 1];
     g.half = half;
-    if (before) offset += before.half + half + (before.kind === g.kind ? REOPEN : CROSS);
+    if (before) offset += before.half + half + (before.kind === g.kind ? REOPEN : g.kind === 'bite' ? min(SWITCH[1], 2 * (before.half + half - HOLD) + SWITCH[0]) : CROSS);
     g.offset = offset;
     // Closed lips are heard, so a neighbour makes most of the way.
     const weight = g.kind === 'seal' ? 4 : 1;
@@ -384,23 +388,28 @@ export function sampleViseme(timeline, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected finite time');
   const { tracks, gestures, side } = timeline;
   const [jaw] = average(tracks.jaw, t), [stretch, part, lower, upper] = average(tracks.lips, t);
-  const [pucker, funnel, narrow] = average(tracks.round, t), [low, back, palatal] = average(tracks.body, t);
+  const [early, now, late] = [-SOFT, 0, SOFT].map(by => average(tracks.round, t + by)), [pucker, funnel, narrow] = now.map((x, i) => .5 * x + .25 * (early[i] + late[i]));
+  const [low, back, palatal] = average(tracks.body, t);
   const { seal = 0, bite = 0 } = contacts(gestures.lips, t), { teeth = 0 } = contacts(gestures.teeth, t), tongue = contacts(gestures.tongue, t);
   const { drop = 0, left = 0, right = 0 } = contacts(gestures.clicks, t);
   const free = (1 - seal) * (1 - bite), flat = 1 - min(1, pucker + funnel);
   // The tongue comes out between the lips only once they let go.
   if (tongue.dental) tongue.dental *= free;
-  const raise = upper * free * flat;
+  // The upper lip makes way for a bite, most where the mouth is drawn in, or f would look like p.
+  const raise = upper * free * flat + (.28 + .15 * pucker) * bite;
   // The jaw closes with a contact too. These let the opening fall evenly with both.
-  const shut = even(seal, .5), bitten = even(bite, .2);
+  const shut = even(seal, .5), bitten = even(bite, .4);
+  // Parting the lips takes the jaw along. In a hiss the lower lip parts them alone, or dark
+  // wedges show between the teeth.
+  const alone = .85 * part * teeth;
   // Everyday p, b and m roll the lips in. Pressing them hard would raise the corners
   // and fold the cheeks.
   const morphs = {
     jaw_open: jaw * (1 - .93 * teeth) * (1 - .3 * seal) * (1 - .6 * bite) * (1 - drop) + drop,
     expr_lip_seal: 1 - (1 - shut) * (1 - narrow * (1 - .8 * bite)), expr_lip_press: .15 * seal ** 3, expr_lip_roll: .5 * seal ** 3 * flat, expr_lip_tuck: bitten,
-    expr_lip_stretch: stretch * flat * (1 - .4 * seal), expr_lip_part: part * free, expr_lower_lip_depress: lower * free * flat,
+    expr_lip_stretch: stretch * flat * (1 - .4 * seal), expr_lip_part: (part - alone) * free, expr_lower_lip_depress: (lower * flat + .7 * (alone + .1 * teeth)) * free,
     expr_upper_lip_raise_l: raise, expr_upper_lip_raise_r: raise,
-    expr_lip_pucker: pucker * (1 - .7 * bite), expr_lip_funnel: funnel * (1 - .6 * bite) * (1 - .3 * seal),
+    expr_lip_pucker: pucker * (1 - .7 * bite), expr_lip_funnel: funnel * (1 - .3 * bite) * (1 - .3 * seal),
   };
   // One side opens further, and lets go of it before the lips meet.
   if (side) {

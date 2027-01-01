@@ -177,7 +177,9 @@ export function createStretch(human, options = {}) {
   const forward = v(0, 0, 1).applyQuaternion(body.facing), footTurn = foot => { const leg = rig[foot.side]; return leg.foot.b.getWorldQuaternion(new Quaternion()).normalize().multiply(leg.foot.q.clone().invert()); };
   let disposed = false;
   if (kind !== 'overhead' && kind !== 'twist') holds = measure();
-  for (let round = 0; round < 3 && kind === 'quad' && holds.right.arm.reach > .002; round++) { give += Math.min(9, 1 + 1.4 * holds.right.arm.reach / .17 / degree); holds = hang = null; holds = measure(); }
+  // An arm that is straight already cannot follow while the body sways.
+  const strained = ({ reach, elbow }) => reach > .002 || elbow < 10;
+  for (let round = 0; round < 3 && kind === 'quad' && strained(holds.right.arm); round++) { give += Math.min(9, 1 + 1.4 * holds.right.arm.reach / .17 / degree); holds = hang = null; holds = measure(); }
   if (give) { give += 1.5; hang = null; }
   // Straight arms leave no choice of where the elbow is, and a steep forearm folds the
   // wrist to its limit. Both get better as the trunk comes down.

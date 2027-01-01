@@ -6,7 +6,7 @@ import { plain } from '../geometry.mjs';
 import { contactSurfaces } from './cloth.mjs';
 import { onFingertip, split } from './fingertips.mjs';
 import { nearestHand, ownRestingHands, restingAngles } from './hand-library.mjs';
-import { DIGITS, FINGERS, fleshRise, handModel, knuckleRise } from './hand-model.mjs';
+import { DIGITS, FINGERS, fleshRise, handModel, knuckleRise, palmShare } from './hand-model.mjs';
 import { anyLongNails, longNails } from './nail-reach.mjs';
 import { finish } from './pose-grid.mjs';
 
@@ -113,10 +113,11 @@ function* build(model, mesh, shared) {
   });
   const lower = model.skeleton.bones.findIndex(b => b.name === 'lowerarm_' + model.side);
   slots.set(lower, 0);
+  model.skeleton.bones.forEach((b, i) => { if (/^lowerarm_twist_/.test(b.name) && b.name.endsWith('_' + model.side)) slots.set(i, 0); });
   // Without the folds round the nails, which differ a little between levels.
   if (shared) for (const [i, way] of geometry.userData.reshaped ?? []) for (let k = 0; k < 3; k++) points[3 * i + k] -= way[k];
   const toHand = model.toHand.clone().multiply(mesh.bindMatrix), p = new Vector3();
-  const weld = new Map(), heights = [], before = [], joint = plain(skinIndex), shares = plain(skinWeight), wrist = model.skeleton.bones.indexOf(model.hand), ids = new Int32Array(points.length / 3).fill(-1);
+  const weld = new Map(), heights = [], before = [], joint = plain(skinIndex), shares = plain(skinWeight), palm = model.skeleton.bones.map(({ name }) => palmShare(name, model.side)), ids = new Int32Array(points.length / 3).fill(-1);
   const shown = [];
   for (const corners of shared ? triangles(mesh) : drawn(mesh)) if (!(shown.push(corners) % 16384)) yield;
   const used = new Uint8Array(ids.length);
@@ -127,7 +128,7 @@ function* build(model, mesh, shared) {
     if (!used[i]) continue;
     if (!(i % 2048)) yield;
     let own = 0;
-    for (let k = 4 * i; k < 4 * i + 4; k++) if (joint[k] === wrist || slots.get(joint[k]) > 0) own += shares[k];
+    for (let k = 4 * i; k < 4 * i + 4; k++) own += shares[k] * (slots.get(joint[k]) > 0 ? 1 : palm[joint[k]]);
     if (own < .5) continue;
     p.fromArray(points, 3 * i).applyMatrix4(toHand);
     // Points in one place, to a thousandth of a millimetre, are one.

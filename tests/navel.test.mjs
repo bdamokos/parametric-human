@@ -174,7 +174,7 @@ for (const sex of folder ? ['female', 'male'] : []) test(`navels of every kind o
     assert.ok(part, 'the body is exported');
     assert.ok(figure.bounds.flat().every(Number.isFinite), 'every corner of a face exists');
     const { position } = part, count = position.length / 3, near = new Set();
-    assert.ok(count < 18000 && part.normal.length === position.length && part.uv[0].length === 2 * count, 'only the corners in use');
+    assert.ok(new Set([...part.index, ...part.covered ?? []]).size === count && part.normal.length === position.length && part.uv[0].length === 2 * count, 'only the corners in use');
     for (let i = 0; i < count; i++) if (Math.hypot(...[0, 1, 2].map(k => position[3 * i + k] - position[3 * middle + k])) < .03) near.add(i);
     const edges = new Map();
     for (let f = 0; f < part.index.length; f += 3) for (let k = 0; k < 3; k++) {

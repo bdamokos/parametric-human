@@ -2,6 +2,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
 import { shader } from '../shared/shade-again.mjs';
+import { FIRM } from '../shared/sole-profile.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';
 import { shoeFlex, turned } from './flex.mjs';
 import { footwearResponse } from './response-hooks.mjs';
@@ -15,7 +16,7 @@ const { abs, atan2, max, min } = Math;
  */
 export function shoeBend(figure, mesh, parts, spec) {
   const { geometry, skeleton } = mesh, { position, normal, skinIndex, skinWeight } = geometry.attributes, { array } = position;
-  const rest = array.slice(), normals = normal.array.slice(), posed = array.slice(), q = new Quaternion();
+  const rest = array.slice(), normals = normal.array.slice(), posed = array.slice(), q = new Quaternion(), flat = spec.firm ? FIRM : undefined;
   const feet = ['l', 'r'].map((side, f) => {
     const sign = f ? -1 : 1, toe = figure.bones['ball_' + side], ankle = figure.bones['foot_' + side], ball = worldPoint(toe), ids = [];
     let low = Infinity, high = -low;
@@ -28,7 +29,7 @@ export function shoeBend(figure, mesh, parts, spec) {
     return {
       toe, ankle, sign, ball, ids, stood: new Quaternion(0, 0, 0, 0),
       bind: toe.quaternion.clone().invert(), hinge: new Vector3(1, 0, 0).applyQuaternion(worldRotation(toe).invert()),
-      flex: shoeFlex({ rest, skinIndex, skinWeight, ids, ankle: skeleton.bones.indexOf(ankle), toe: skeleton.bones.indexOf(toe), ball, loose: spec.loose,
+      flex: shoeFlex({ rest, skinIndex, skinWeight, ids, ankle: skeleton.bones.indexOf(ankle), toe: skeleton.bones.indexOf(toe), ball, flat, loose: spec.loose,
         across: i => clamp(sign * (2 * rest[3 * i] - low - high) / (high - low), -1.2, 1.2) }),
     };
   });
@@ -56,7 +57,7 @@ export function shoeBend(figure, mesh, parts, spec) {
     if (!active) return;
     // Folds and foam belong to the shoe as it was cut, and bend with it.
     posed.set(array);
-    const bends = turns.map(angle => angle > .05 && turned(angle));
+    const bends = turns.map(angle => angle > .05 && turned(angle, flat));
     feet.forEach(({ flex }, f) => bends[f] && flex.bend(array, posed, bends[f]));
     paint();
     feet.forEach(({ flex }, f) => bends[f] && flex.unturn(normal.array, bends[f], paint.touched));

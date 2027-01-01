@@ -19,6 +19,25 @@ export const silver = '#c9ced4', rose = '#d9a08a', steel = '#8d949c', pearl = '#
 export const point = (x, y, z) => new Vector3(x, y, z);
 export const disc = (r, h) => new CylinderGeometry(r, r, h, 48).rotateX(tau / 4);
 export const bezel = (r, wire) => new TorusGeometry(r, wire, 10, 48);
+/** Triangles that join rings of equal length. `closed` joins the last ring to the first, `wrap` the last point of a ring to its first. Open ends get flat caps. */
+export function between(rings, closed, wrap = true) {
+  const n = rings[0].length, last = (rings.length - 1) * n, faces = [];
+  for (let i = 0; i < rings.length - (closed ? 0 : 1); i++) for (let j = 0; j < n - (wrap ? 0 : 1); j++) {
+    const next = (i + 1) % rings.length * n, a = i * n + j, b = i * n + (j + 1) % n;
+    faces.push([a, next + j, b], [b, next + j, next + (j + 1) % n]);
+  }
+  if (!closed) for (let j = 1; j < n - 1; j++) faces.push([0, j, j + 1], [last, last + j + 1, last + j]);
+  return faces;
+}
+/** A geometry of `faces` with smooth normals, or with each face the other way round. */
+export function shaped(positions, uvs, faces, turned) {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  if (uvs) geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(faces.flatMap(([p, q, r]) => turned ? [p, r, q] : [p, q, r]));
+  geometry.computeVertexNormals();
+  return geometry;
+}
 export const tube = (points, radius, closed = false) =>
   new TubeGeometry(new CatmullRomCurve3(points, closed), closed ? 64 : points.length * 5, radius, 10, closed);
 

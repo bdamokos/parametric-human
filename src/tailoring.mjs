@@ -5,6 +5,7 @@ import {
 import { repeating } from './shared/repeating.mjs';
 import { skinBlender } from './garment.mjs';
 import { worldPoint } from './math.mjs';
+import { generator } from './shared/random.mjs';
 import { addZip } from './zipper.mjs';
 import { coatDrag, raglanSeam } from './wardrobe/sleeve-pattern.mjs';
 import { clings } from './wardrobe/maternity.mjs';
@@ -18,8 +19,7 @@ export function fabric(slot, own, simple = false, color = 0xffffff) {
     name: 'Garment_' + slot, vertexColors: slot === 'feet', side: DoubleSide, color, roughness: .94,
   }));
   const size = 128, pixels = new Uint8Array(size * size * 4);
-  let seed = 193;
-  const noise = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296 - .5);
+  const next = generator(193), noise = () => next() - .5;
   for (let y = 0; y < size; y++) {
     const yarn = 19 * noise();
     for (let x = 0; x < size; x++) {

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { access, copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { contract } from '../contract.mjs';
+import { checkFormat, contract } from '../contract.mjs';
 import { verifyAsset } from '../node/adult.mjs';
 import { chunks } from '../node/glb.mjs';
 import { PackError, readConfig, wrong } from './config.mjs';
@@ -30,6 +30,7 @@ async function registryOf(path) {
 async function open({ path, meta, registry }) {
   const bytes = await readFile(path), { json, binary } = chunks(bytes);
   try {
+    checkFormat(meta);
     if (meta.kind === 'body') verifyAsset(bytes, registry ? { registry } : {});
     else if (meta.dataHash !== createHash('sha256').update(binary).digest('hex')) throw new Error('Binary data does not match its hash');
   } catch (error) { throw new PackError(basename(path) + ': ' + error.message); }

@@ -4,14 +4,15 @@
 // it the cloth moves out the way it hangs, and takes the cloth round it along.
 import { Matrix3, Vector3 } from 'three';
 import { asCut, motionPanels, wornLevels } from '../shared/cloth.mjs';
-import { AROUND, createNet, ease } from './floor-net.mjs';
+import { BETWEEN, CAUGHT, OFF, ease } from '../shared/cloth-net.mjs';
+import { createNet } from './floor-net.mjs';
 
 const { atan2 } = Math;
 // Tails longer than this are nets, which start so far below the waist and are sewn
 // to it down to here, in metres. An open front is measured in steps of the last.
 const LONG = .17, TOP = .03, SEWN = .05, EDGE = .02;
-// The pull of the hands that spread the tails, in m/s².
-const SPREAD = 10;
+// How much of a bend wool gives back each time, down and round.
+const BEND = [.8, .2];
 // Metres between trousers and coat, how far cloth is moved at most, and how near
 // its neighbours are on the hanger. How often it is evened out in each round.
 const ROOM = .007, FAR = .13, NEAR = .016, PASSES = [10, 4, 2, 1];
@@ -61,21 +62,6 @@ const threads = ({ rows, held }) => (k, j, i, thread) => {
   thread(0, 0, 0, 3, 9, .75, 0, .3);
 };
 
-// Who sits down low spreads the tails over the thighs and out behind the seat.
-function spreading(net, body, floorY) {
-  const { p, count, sewn, rows } = net;
-  let tall = 0;
-  function spread(dt) {
-    const { here } = body.rods[0], x = here[0] + here[3] * here[4] / 2, z = here[2] + here[3] * here[6] / 2, low = 1 - ease((here[1] + here[3] * here[5] / 2 - floorY) / tall, .2, .34);
-    if (!low) return;
-    for (let n = sewn; n < count; n++) {
-      const k = 3 * n, dx = p[k] - x, dz = p[k + 2] - z, pull = SPREAD * low * Math.floor(n / AROUND) / rows * dt * dt / (Math.hypot(dx, dz) + 1e-6);
-      p[k] += pull * dx; p[k + 2] += pull * dz;
-    }
-  }
-  return { ...net, begin() { tall = body.rods.reduce((sum, { leg, is }) => leg ? sum + is[3] / 2 : sum, 0); net.begin(); }, step: (dt, u, first) => net.step(dt, u, first, spread) };
-}
-
 // The vents of a tail. An open front is one from top to bottom, and the others are
 // where it has taken their lips, and begin right above those.
 function ventsOf({ mesh, data: { vents, stitches, laps, belt, centre } }, turn) {
@@ -100,8 +86,8 @@ export function createFloorCoats(human, body, floorY, below) {
   const nets = [], long = tailsOf(human).filter(({ data }) => data.length > LONG), worn = wornLevels.get(human.skeleton);
   for (const order of [...new Set(long.map(orderOf))].sort((a, b) => a - b)) {
     const panels = long.filter(p => orderOf(p) === order), main = panels.find(p => p.data.level === 0) ?? panels[0], turn = main.data.open && worn.quietly(() => roundFrom(main));
-    nets.push(spreading(createNet(human, body, floorY, { panels: worn.quietly(() => panels.map(p => ({ mesh: p.mesh, level: p.data.level, cloth: clothOf(p, turn), belt: p.data.belt, centre: p.data.centre }))),
-      sewnOn: worn.quietly(() => seamsOf(human, panels)), top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, lap }, vent) => vent.a ? lap : front, below: [...below, ...nets], threads }), body, floorY));
+    nets.push(createNet(human, body, floorY, { panels: worn.quietly(() => panels.map(p => ({ mesh: p.mesh, level: p.data.level, cloth: clothOf(p, turn), belt: p.data.belt, centre: p.data.centre }))),
+      sewnOn: worn.quietly(() => seamsOf(human, panels)), top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, lap }, vent) => vent.a ? lap : front, below: [...below, ...nets], threads, bend: BEND }));
   }
   return nets;
 }
@@ -120,8 +106,8 @@ function neighbours(rest) {
   return { start, found: Uint32Array.from(found) };
 }
 
-// Short tails over the `legs` as they are drawn.
-export function createShortTails(human, legs, skinOf) {
+// Short tails over the `legs` as they are drawn, and over the net `below` them.
+export function createShortTails(human, legs, skinOf, below = null) {
   const panels = tailsOf(human).filter(({ data }) => data.length <= LONG);
   if (!panels.length) return null;
   const p = new Vector3(), way = new Vector3(), near = new Vector3(), axis = new Vector3(), dir = new Vector3(), up = new Vector3(), turn = new Matrix3(), [hips, chest] = ['pelvis', 'spine_02'].map(name => human.skeleton.getBoneByName(name));
@@ -129,9 +115,33 @@ export function createShortTails(human, legs, skinOf) {
     // Nothing else lays the front of a shirt under a coat on the lap.
     const lap = mesh.material.name === ORDER[0] && human.lod.some(level => level.includes(mesh) && level.some(m => m.material.name === ORDER[1])), front = (x, z) => lap ? 1 - ease(Math.abs(atan2(x, z)), 1.1, 1.9) : 0;
     const rest = Float32Array.from(asCut(mesh) ?? mesh.geometry.attributes.position.array), count = rest.length / 3;
-    return { mesh, count, rest, round: neighbours(rest), front: Float32Array.from({ length: count }, (_, n) => front(rest[3 * n], rest[3 * n + 2] - centre)), out: Float32Array.from(rest, (v, i) => i % 3 === 1 ? 0 : i % 3 ? v - centre : v),
+    return { mesh, count, rest, home: below && homesOf(rest, centre), round: neighbours(rest), front: Float32Array.from({ length: count }, (_, n) => front(rest[3 * n], rest[3 * n + 2] - centre)), out: Float32Array.from(rest, (v, i) => i % 3 === 1 ? 0 : i % 3 ? v - centre : v),
       loose: Float32Array.from({ length: count }, (_, n) => ease(belt - rest[3 * n + 1], .02, .10)), ids: Array.from({ length: count }, (_, n) => n), now: new Float32Array(3 * count), add: new Float32Array(3 * count), move: new Float32Array(3 * count), next: new Float32Array(3 * count) };
   });
+  // Which node of the net each stitch is nearest to on the hanger.
+  function homesOf(at, centre) {
+    const { rest, belt, count } = below;
+    return Int32Array.from({ length: at.length / 3 }, (_, n) => {
+      let best = 0, least = Infinity;
+      for (let m = 0; m < count; m++) {
+        const r = (rest[3 * m] - at[3 * n]) ** 2 + (rest[3 * m + 1] - at[3 * n + 1] + belt) ** 2 + (rest[3 * m + 2] - at[3 * n + 2] + centre) ** 2;
+        if (r < least) { least = r; best = m; }
+      }
+      return best;
+    });
+  }
+  // How a point gets out of the net, on the side of it where the cloth hangs.
+  const point = [0, 0, 0];
+  function off(home) {
+    const { nodes, posed } = below;
+    p.toArray(point);
+    const m = below.seek(below, nodes, 4, p.x, p.y, p.z, home, true), [x, y, z, nx, ny, nz] = posed.near(posed.of(m), point);
+    near.set(p.x - x, p.y - y, p.z - z);
+    dir.set(nx, ny, nz);
+    const out = near.dot(dir), by = BETWEEN + below.standsOut(m) - out;
+    // The lap is always under the coat, also of somebody who leans so far that it hangs towards that.
+    return by > 0 && out > -CAUGHT && near.lengthSq() - out * out < OFF * OFF ? by * ease(Math.max(dir.dot(way), dir.y - .3), -.05, .1) : 0;
+  }
   // How a point gets out of this leg: across it, the way the cloth hangs, or
   // straight out where that is along the leg.
   function through({ is, now }, out) {
@@ -152,7 +162,7 @@ export function createShortTails(human, legs, skinOf) {
       // On straight legs a coat hangs as it does in any other pose.
       const bent = 1 - ease(Math.min(...legs.rods.filter(rod => rod.leg).map(({ is }) => -is[5])), .92, .985);
       if (!bent) return;
-      for (const { mesh, count, round, front, out, loose, now, move, add, next, ids } of worn) {
+      for (const { mesh, count, home, round, front, out, loose, now, move, add, next, ids } of worn) {
         up.setFromMatrixPosition(chest.matrixWorld).sub(p.setFromMatrixPosition(hips.matrixWorld)).normalize();
         for (const n of ids) {
           mesh.getVertexPosition(n, p).applyMatrix4(mesh.matrixWorld).toArray(now, 3 * n);
@@ -161,16 +171,20 @@ export function createShortTails(human, legs, skinOf) {
         const ways = next.slice();
         move.fill(0);
         // First in broad folds, then what of a leg still shows.
-        PASSES.forEach((passes, stage) => {
+        // On a net at last each stitch by itself, out of a leg and then out of the net: it
+        // lies in small hollows that broad folds pass over.
+        (below ? [...PASSES, 1, 0, 0] : PASSES).forEach((passes, stage) => {
           add.fill(0);
           for (const n of ids) {
             p.set(now[3 * n] + move[3 * n], now[3 * n + 1] + move[3 * n + 1], now[3 * n + 2] + move[3 * n + 2]);
             way.fromArray(ways, 3 * n);
             let most = 0;
             for (const rod of legs.rods) {
-              const far = rod.leg ? through(rod, 3 * stage + .5) : 0;
+              const far = rod.leg ? through(rod, 3 * Math.min(stage, PASSES.length - 1) + .5) : 0;
               if (far > most) dir.multiplyScalar(Math.min(most = far, FAR) * loose[n]).toArray(add, 3 * n);
             }
+            const far = below ? off(home[n]) : 0;
+            if (far > most) dir.multiplyScalar(far * (stage < PASSES.length ? loose[n] : Math.min(1, 3 * loose[n]))).toArray(add, 3 * n);
           }
           for (let pass = stage ? 1 : 0; pass <= passes; pass++) spread(!pass);
           for (let k = 0; k < 3 * count; k++) move[k] += add[k];

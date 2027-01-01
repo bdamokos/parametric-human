@@ -50,8 +50,11 @@ const frontPulls = [
   { layer: across, path: [[0, .195], [.1, .195]], reach: [.062, .034], by: { expr_brow_raise: .06 } },
   { layer: across, path: [[0, .195], [.03, .195]], reach: [.062, .034], by: { expr_inner_brow_raise: .05 } },
 ];
+// Rounded lips lose half of their width. Their flesh takes most of that up in depth, and only
+// what is left gathers the skin into lines.
+const rounding = { path: [[0, .58], [.035, .58]], reach: [.095, .06], by: { expr_lip_pucker: .15, expr_lip_funnel: .09 }, led: ['expr_lip_pucker', 'expr_lip_funnel'] };
 const PULLS = {
-  adult: [{ path: SMILE, from: .72, to: .64, by: { ...smilePull, expr_smile_duchenne: .13, expr_smile_social: .11 }, led }, frownPull, ...frontPulls, ...eyePulls, chinPull],
+  adult: [{ path: SMILE, from: .72, to: .64, by: { ...smilePull, expr_smile_duchenne: .13, expr_smile_social: .11 }, led }, frownPull, ...frontPulls, ...eyePulls, chinPull, rounding],
   young: [{ path: SMILE_YOUNG, from: .62, to: .56, by: { ...smilePull, expr_smile_duchenne: .09, expr_smile_social: .08 }, led }, frownPull],
 };
 

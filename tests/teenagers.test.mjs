@@ -14,6 +14,7 @@ import { fitPerson } from 'parametric-human/population/bodies';
 import { childBase } from 'parametric-human/children/sample';
 import { closestPair, createMeetingActor, describeWalker, evaluateLocomotionPose, evaluatePassenger, measureOutline, planFootsteps, planPassenger, planQueue, typicalWalker } from 'parametric-human/solvers';
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
+import { sleevesTurn } from './support/forearm.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const file = base => join(folder, 'child_' + base + '.glb');
@@ -156,6 +157,7 @@ for (const id of teenBases) {
     assert.equal(figure.sex, sex);
     assert.equal(figure.age, age);
     assert.ok(figure.lod[0].some(mesh => /^Garment_/.test(mesh.material.name)));
+    sleevesTurn(figure);
     // The skin that exists is a head with its neck, and two hands.
     const { bones: joints } = figure.skeleton, collar = at(figure.bones.neck_01).y - .06 * Math.max(1, figure.root.scale.x), p = new Vector3();
     for (const mesh of figure.lod.flat().filter(m => m.material.name === 'Human_skin')) {

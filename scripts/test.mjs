@@ -124,7 +124,7 @@ const patience = unit => Math.max(PATIENCE, 3 * (timings[unit.file] ? expected(u
 
 function run(unit) {
   const out = join(work, digest(idOf(unit))), { file, only, skip } = unit;
-  const args = ['--import', here('scripts/test/trace.mjs'), '--test-reporter=' + here('scripts/test/report.mjs'), '--test-reporter-destination=' + out + '.lines'];
+  const args = ['--import', here('scripts/test/trace.mjs'), '--import', here('scripts/test/brief.mjs'), '--test-reporter=' + here('scripts/test/report.mjs'), '--test-reporter-destination=' + out + '.lines'];
   if (only) args.push('--test-name-pattern=' + quoted([only])); else if (skip.length) args.push('--test-skip-pattern=' + quoted(skip));
   if (unit.known) writeFileSync(out + '.known', JSON.stringify(unit.known));
   const env = { ...process.env, ...unit.known && { HUMAN_KNOWN: out + '.known' }, HUMAN_TRACE: out + '.trace', HUMAN_ROOT: root, HUMAN_MARKED: join(store, 'marked'), HUMAN_BASES: bases };

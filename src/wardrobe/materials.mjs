@@ -1,5 +1,6 @@
 import { pixels } from '../shared/pixels.mjs';
 import { finish as settle, rows } from '../shared/pose-grid.mjs';
+import { generator } from '../shared/random.mjs';
 import { grain, noise } from './materials-grain.mjs';
 
 // The pattern covers 64 mm. "depth" is its black-to-white relief in mm.
@@ -87,7 +88,7 @@ function* generate(name, size = 512) {
   const spec = fabrics[name], { fuzz = .038, fibres = 0, depth, rough } = spec;
   let seed = 3921;
   for (const c of name) seed = Math.imul(seed, 31) + c.charCodeAt(0);
-  const random = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
+  const random = generator(seed);
   const sample = grain(name, spec, random), drift = noise(random, 11), nap = noise(random, 83);
   const pixels = new Uint8ClampedArray(4 * size * size);
   const normal = new Uint8ClampedArray(pixels.length), surface = new Uint8ClampedArray(pixels.length);

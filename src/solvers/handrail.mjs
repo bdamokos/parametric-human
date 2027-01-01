@@ -108,19 +108,19 @@ const linksOf = (skeleton, key) => {
 };
 const arm = (skeleton, side) => ['clavicle', 'upperarm', 'lowerarm', 'hand'].map(n => skeleton.getBoneByName(n + '_' + side));
 
-export function planHandrail({ skeleton, route, points, radius = .02, side, grip: style, rail: policy = 'hold', seed = 0, variability = 1 } = {}) {
+export function planHandrail({ skeleton, route, points, radius = .02, side, grip: style, rail: policy = 'hold', body, seed = 0, variability = 1 } = {}) {
   if (!skeleton || !route?.steps) throw new TypeError('Expected a skeleton and a planned route');
   if (!(radius >= .01 && radius <= .04)) throw new RangeError('Expected a rail radius from 0.01 to 0.04 m');
   if (side !== undefined && side !== 'left' && side !== 'right') throw new RangeError('Expected the left or right hand');
   if (style !== undefined && style !== 'slide' && style !== 'hold') throw new RangeError("Expected the grip 'slide' or 'hold'");
   if (!(variability >= 0 && variability <= 3)) throw new RangeError('Expected variability from 0 to 3');
   const rail = measure(points), flight = railTreads(route, rail);
-  const use = railUse({ steps: flight, walker: route.walker }, policy, seed);
+  const use = railUse({ steps: flight, walker: route.walker, stairs: route.stairs }, policy, seed);
   const pickup = use.from > 1 ? Math.ceil(flight[use.from - 1].lift / STEP) : 0;
   const finish = use.to < flight.length ? Math.ceil(flight[use.to - 1].land / STEP) : Infinity;
   giveBack(skeleton);
   const saved = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
-  const n = Math.ceil(route.duration / STEP) + 1, pose = i => poseWalk(skeleton, route, Math.min(route.duration, i * STEP), { arms: false });
+  const n = Math.ceil(route.duration / STEP) + 1, walks = body ? time => body(time) : (time, arms) => poseWalk(skeleton, route, time, { arms }), pose = i => walks(Math.min(route.duration, i * STEP), false);
   const shoulders = { l: [], r: [] }, hips = [];
   for (let i = 0; i < n; i++) {
     pose(i);
@@ -134,7 +134,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   const length = scale * (lower.position.length() + wrist.position.length());
   const forward = nearest(rail, path.at(-1)).s >= nearest(rail, path[0]).s ? 1 : -1;
   const plan = { side: key === 'l' ? 'left' : 'right', key, rail, radius, size, length, forward, use, holds: [] };
-  const sure = !needsSupport(route.walker, policy === 'auto' && flight.some(s => s.ledge < 0));
+  const sure = !needsSupport(route.walker, policy === 'auto' && flight.some(s => s.ledge < 0), route.stairs);
   const support = policy === 'auto' && !sure;
   const lastRiser = flight.at(-1);
   // The foot behind may still be a tread below or above the landing.
@@ -448,7 +448,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
       // The free swing starts from the caller's arm, including the fingers
       // and, when arm swing is disabled, the caller's resting shoulder.
       for (const [b, , q] of saved) b.quaternion.copy(q);
-      planTransition(skeleton, route, plan, beside, climbs, descends, entering, landed);
+      planTransition(skeleton, route, walks, plan, beside, climbs, descends, entering, landed);
     };
     if (end.until < Infinity) transition(false);
     if (pickup) transition(true);
@@ -522,14 +522,14 @@ function realElbowFlex(links) {
 // Work outwards from contact. Letting go, the hand lifts and rolls in
 // towards the body before falling into the swing. For a pickup on the
 // stairs solve the same motion backwards, against the earlier walking poses.
-function planTransition(skeleton, route, plan, beside, climbs, descends, entering, landed) {
+function planTransition(skeleton, route, walks, plan, beside, climbs, descends, entering, landed) {
   const { key, rail, radius, size, forward } = plan, links = linksOf(skeleton, key);
   const idx = entering ? 0 : plan.holds.length - 1, end = plan.holds[idx], direction = entering ? -1 : 1;
   const works = plan.loads.length > 0, still = end.slant !== undefined;
   const rest = links.map(b => b.quaternion.clone());
   const pose = (t, arms = false) => {
     links.forEach((b, j) => b.quaternion.copy(rest[j]));
-    poseWalk(skeleton, route, t, { arms });
+    walks(t, arms);
   };
   const at = name => skeleton.getBoneByName(name).getWorldPosition(new Vector3());
   const besideAt = t => beside(Math.round(clamp(t, 0, route.duration) / STEP));

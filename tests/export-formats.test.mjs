@@ -299,6 +299,28 @@ for (const [sex, recipe] of people) test('a dressed ' + sex + ' walks and stands
   human.dispose();
 });
 
+// Fails when a clip takes the flesh of a bent knee along but lights it like a straight leg.
+test('the skin of a bent knee has its own light in the file', needsBases, async () => {
+  const human = assembleHuman(await loadHuman(join(bases, 'male_base.glb')), { wardrobe: ['basic_top', 'bermuda_shorts'] }), rig = rigFigure(human);
+  const bend = t => human.setPose({ joints: { hip_l: { raise: 100 * t }, knee_l: { flex: 130 * t } } });
+  const clip = bakeClip(human, rig, { name: 'bend', duration: 1, pose: bend }, { fps: 10 }), frame = 10;
+  bend(clip.times[frame]);
+  const bent = rigFigure(human), k = rig.parts.findIndex(part => /skin/i.test(rig.materials[part.material].name)), part = rig.parts[k], own = bent.parts[k];
+  const light = part.normal.slice(), moved = new Set(), a = new Vector3(), b = new Vector3();
+  for (const { name, position, normal } of part.morphs) {
+    const w = clip.weights[name]?.[frame];
+    if (!w || !name.startsWith('cloth_')) continue;
+    for (let i = 0; i < light.length; i++) {
+      if (Math.abs(position[i]) > .002) moved.add(Math.floor(i / 3));
+      light[i] += w * (normal?.[i] ?? 0);
+    }
+  }
+  assert.ok(moved.size > 200, moved.size + ' points moved');
+  const off = [...moved].map(i => a.fromArray(light, 3 * i).angleTo(b.fromArray(own.normal, 3 * i)) * 180 / Math.PI);
+  assert.ok(Math.max(...off) < 1, 'light off by ' + Math.max(...off).toFixed(1) + ' degrees');
+  human.dispose();
+});
+
 test('a phone goes along with the hand that uses it', needsBases, async () => {
   const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb')), { wardrobe: ['basic_top', 'jeans', 'court_sneaker'] });
   const interaction = createPhoneInteraction(human, createPhone('smartphone'), { seed: 4 });

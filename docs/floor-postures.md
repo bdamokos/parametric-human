@@ -21,12 +21,13 @@ const frame = seconds => rise.sample(seconds % rise.duration);
 | --- | --- |
 | `cross_legged` | Sits with crossed shins, the hands above the knees. `variant: 'relaxed'` rounds the back and props one arm on the floor |
 | `side_sit` | Sits with both knees bent to one side, on one hand |
-| `one_knee` | Has one knee and the toes behind it on the floor and the other foot flat. `task` is `'rest'`, `'shoelace'`, `'pick_up'`, a still reach towards the floor beside the front foot, or `'speak'`, which brings the head level with somebody on a chair |
+| `one_knee` | Has one knee and the toes behind it on the floor and the other foot flat. `task` is `'rest'`, `'shoelace'`, with both hands on the bow of the front shoe, `'pick_up'`, a still reach towards the floor beside the front foot, or `'speak'`, which brings the head level with somebody on a chair |
 | `deep_squat` | Squats with the arms between the knees, or in a skirt with the knees together and the arms round them. `heels` is `'flat'` or `'raised'` |
 
 - `side` is the side that leans on a hand and keeps its foot in front, `'right'` unless you say otherwise.
 - `flexibility`, from 0 to 1, lowers the knees of a cross-legged seat and deepens a squat. Below 0.45 the heels come up.
 - `pose()` puts the figure in the posture and returns what `sample` returns.
+- With a [`pregnancy`](../CONTRACT.md#assembling-a-human) the thighs go beside the belly. On one knee the front foot stands further out and turned out, in a squat both feet do, and the trunk leans less. For the `'shoelace'` that foot stays ahead until about week 21, and from about week 24 the hands no longer reach the bow. Somebody who gets up from one knee ends with that foot still turned out. In a skirt the knees stay together as without a pregnancy.
 
 The toes under a raised heel lie flat on the floor, bent back by up to 58°. On bare feet and in tights, [foot biomechanics](foot-biomechanics.md) rounds the joint that they bend at, and in [shoes](wardrobe.md#fit-and-movement) the sole and the vamp bend with them. Shoes in `plain` cloth bend by up to 33° and stand on their tips.
 
@@ -49,6 +50,8 @@ A knee, foot or hand that bears weight stays where it is until it is lifted. Cal
 ## Clothes
 
 Skin, soles, trousers and coats are measured in every stance, so a thick coat sits higher than thin trousers. Skirts, dresses and the tails of long coats move over the legs from standing on, each layer on the one it is worn over. They fold in the lap, spread on the floor, part at their vents and ride up as far as their cut makes them. Short jackets and shirts go round the thighs. Hems that would hang below the floor lie on it, and hands rest on the cloth and press it down. All this takes the movement from its start, so a plan needs a few seconds before the first `sample`, and more with a skirt under a coat.
+
+`prepareFloorPosture`, `prepareFloorToStand` and `prepareStandToFloor` take the same options and resolve to the same plan, with the cloth in a worker, so that a page keeps drawing. They also take `signal`, `budget` and `wait` as [`prepareClothes`](wardrobe.md) does. The figure goes through its poses meanwhile, so leave it alone and out of sight until the plan is there.
 
 ## How far joints go
 

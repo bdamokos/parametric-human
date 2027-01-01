@@ -10,7 +10,15 @@ export function posedPatch(mesh) {
   const e = new Float64Array(12 * position.count), seen = new Int32Array(position.count).fill(-1);
   const joints = skinIndex.array, weights = skinWeight.array;
   const posed = new Float64Array(3 * position.count), sums = new Float64Array(3 * position.count);
-  let pass = 0;
+  let pass = 0, shift = null;
+  // What the shapes of the mesh add to the stored points in this pose.
+  function shapes() {
+    const moves = geometry.morphAttributes.position ?? [], active = moves.flatMap((_, k) => mesh.morphTargetInfluences?.[k] ? [k] : []);
+    if (!active.length) return null;
+    const out = new Float64Array(3 * position.count);
+    for (const k of active) for (let i = 0, w = mesh.morphTargetInfluences[k], { array } = moves[k]; i < out.length; i++) out[i] += w * array[i];
+    return out;
+  }
   function bone(b) {
     const out = bones[b];
     if (stamps[b] === pass) return out;
@@ -54,12 +62,15 @@ export function posedPatch(mesh) {
   }
   function read(i, out = posed, k = 3 * i) {
     const p = position.array, o = 3 * i;
-    carry(i, p[o], p[o + 1], p[o + 2], out, k);
+    if (shift) carry(i, p[o] + shift[o], p[o + 1] + shift[o + 1], p[o + 2] + shift[o + 2], out, k);
+    else carry(i, p[o], p[o + 1], p[o + 2], out, k);
   }
   return {
     // Call once the skeleton has moved.
-    refresh() { pass++; },
+    refresh() { pass++; shift = shapes(); },
     carry, read,
+    // What the shapes add to coordinate k of the stored points.
+    added: k => (shift ? shift[k] : 0),
     // Carry a point rigidly with one bone.
     follow(b, x, y, z, out) {
       const M = bone(b);
@@ -72,6 +83,7 @@ export function posedPatch(mesh) {
       const o = blend(i);
       invert(o);
       apply(inverse, 0, x - e[o + 9], y - e[o + 10], z - e[o + 11], position.array, 3 * i);
+      if (shift) for (let k = 3 * i; k < 3 * i + 3; k++) position.array[k] -= shift[k];
     },
     // The faces round a set of vertices, for shading them. share fades
     // the new shading into the old one at the edge of the set.

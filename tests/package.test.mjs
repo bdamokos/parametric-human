@@ -101,6 +101,7 @@ body-envelope
 body-zones
 carried-things
 cloth
+cloth-net
 cloth-shading
 door-geometry
 fingertips
@@ -149,6 +150,7 @@ shader-edit
 shoulder-girdle
 sign-shapes
 sole-profile
+solids
 speaking
 spare-time
 step-room

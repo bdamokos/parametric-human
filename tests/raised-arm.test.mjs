@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Bone, Float32BufferAttribute, MeshBasicMaterial, PlaneGeometry, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { bakeClip, rigFigure } from 'parametric-human/export/formats';
+import { loadHuman } from 'parametric-human/node';
+import { RAISED, raiseClothes, raisedShare } from '../src/shared/raised-arm.mjs';
+import { crossings } from './support/clearance.mjs';
+
+const needs = { skip: !process.env.HUMAN_BASES && 'Set HUMAN_BASES' };
+const arms = (raise, abduct = 0) => ({ joints: { shoulder_l: { raise, abduct }, shoulder_r: { raise, abduct } } });
+const top = { id: 'basic_top', sleeve: .21 };
+const skinOf = figure => figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+const clothOf = figure => figure.lod[0].find(mesh => mesh.material.name === 'Garment_top');
+
+// A base with the targets, or one that gets a plain dent behind each shoulder in their place.
+async function base(family, raised = true) {
+  const source = await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb')), { scene } = source;
+  scene.traverse(mesh => {
+    const names = mesh.morphTargetDictionary;
+    if (mesh.material?.name !== 'Human_skin') return;
+    const { position: moves, normal: tilts } = mesh.geometry.morphAttributes, { position } = mesh.geometry.attributes, { bones, boneInverses } = mesh.skeleton;
+    if (!raised) { for (const name of Object.values(RAISED)) delete names[name]; return; }
+    for (const name of Object.values(RAISED)) if (names[name] === undefined) {
+      const joint = new Vector3().setFromMatrixPosition(boneInverses[bones.findIndex(b => b.name === 'upperarm_' + name.at(-1))].clone().invert()), p = new Vector3(), move = new Float32Array(3 * position.count);
+      joint.z -= .05;
+      for (let i = 0; i < position.count; i++) move[3 * i + 2] = .02 * Math.max(0, 1 - p.fromBufferAttribute(position, i).distanceTo(joint) / .09);
+      names[name] = moves.push(new Float32BufferAttribute(move, 3)) - 1;
+      tilts?.push(new Float32BufferAttribute(new Float32Array(3 * position.count), 3));
+      mesh.morphTargetInfluences.push(0);
+    }
+  });
+  return source;
+}
+
+const posed = (mesh, { root }) => {
+  root.updateMatrixWorld(true);
+  return Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()));
+};
+
+test('the share of the raised arm grows without a step and is gone below the shoulder', () => {
+  // Fails if the shape comes in with a jump, or shows on an arm that hangs or lies on a table.
+  let last = 0;
+  for (let up = -1; up <= 1; up += .01) {
+    const now = raisedShare(up);
+    if (up < -.05) assert.equal(now, 0);
+    assert.ok(now >= last && now - last < .02, 'a step of ' + (now - last) + ' at ' + up);
+    last = now;
+  }
+  assert.ok(last > .98);
+});
+
+for (const family of ['female', 'male']) test('cloth goes with the skin round a raised arm, ' + family, needs, async () => {
+  // Fails if cloth stays behind when the skin moves in, or takes the move twice:
+  // once as a shape of its own and once where a sleeve is relaxed in its posed shape.
+  const recipe = { family, level: 'live', wardrobe: [top, 'trousers'] }, [now, off] = [assembleHuman(await base(family), recipe), assembleHuman(await base(family), recipe)];
+  for (const figure of [now, off]) figure.setPose(arms(168, 8));
+  const skins = [now, off].map(skinOf), cloths = [now, off].map(clothOf);
+  for (const name of Object.values(RAISED)) for (const mesh of [skins[0], cloths[0]]) assert.ok(mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]] > .9, mesh.name + ' ' + name);
+  // The same figure as if the base had no targets: the shape is taken off and the pose set again.
+  for (const mesh of [skins[1], cloths[1]]) for (const name of Object.values(RAISED)) for (const by of [mesh.geometry.morphAttributes.position[mesh.morphTargetDictionary[name]]]) by.array.fill(0);
+  off.setPose({});
+  off.setPose(arms(168, 8));
+  const most = meshes => {
+    const [a, b] = meshes.map((mesh, k) => posed(mesh, [now, off][k]));
+    return Math.max(...a.map((p, i) => p.distanceTo(b[i])));
+  };
+  const skin = most(skins), cloth = most(cloths);
+  assert.ok(skin > .008, 'the skin moves ' + skin);
+  assert.ok(cloth > .4 * skin && cloth < 1.3 * skin, 'cloth moves ' + cloth + ', the skin ' + skin);
+  now.setPose(arms(0));
+  for (const mesh of [skins[0], cloths[0]]) for (const name of Object.values(RAISED)) assert.equal(mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]], 0);
+  now.dispose();
+  off.dispose();
+});
+
+for (const family of ['female', 'male']) test('the hem of a short sleeve stays outside a raised arm, ' + family, needs, async () => {
+  // Fails if skin comes through the hem in ragged patches: when evening the hem draws it in,
+  // or when the cloth behind a full arm lags after the skin.
+  const figure = assembleHuman(await base(family), { family, level: 'live', wardrobe: [top, 'trousers'] });
+  for (const [way, raise, abduct] of [['up', 168, 8], ['forward', 90, 0], ['sideways', 0, 90], ['sideways and up', 0, 120]]) {
+    figure.setPose(arms(raise, abduct));
+    figure.root.updateMatrixWorld(true);
+    const chest = figure.bones.spine_02.getWorldPosition(new Vector3()).y;
+    const deepest = Math.max(0, ...crossings([skinOf(figure)], [clothOf(figure)]).filter(({ point }) => point.y > chest).map(({ depth }) => depth));
+    assert.ok(deepest < .003, 'arm ' + way + ': skin comes ' + deepest + ' m through the sleeve');
+  }
+  figure.dispose();
+});
+
+for (const family of ['female', 'male']) test('the skin goes on beneath the hem of a short sleeve, ' + family, needs, async () => {
+  // Fails if the skin ends at the hem: a lifted arm opens the sleeve, and the hem looks torn where the
+  // teeth of the skin show in it.
+  const figure = assembleHuman(await base(family), { family, level: 'live', wardrobe: [{ id: 'basic_top', sleeve: .4 }, 'trousers'] });
+  for (const lod of [0, 1]) {
+    const [skin, cloth] = ['Human_skin', 'Garment_top'].map(name => figure.lod[lod].find(mesh => mesh.material.name === name)), { bones, boneInverses } = skin.skeleton;
+    const [joint, elbow] = ['upperarm_l', 'lowerarm_l'].map(name => new Vector3().setFromMatrixPosition(boneInverses[bones.findIndex(bone => bone.name === name)].clone().invert())), p = new Vector3();
+    // How far down the left arm the last of these points lies. Those of the trunk and the legs do not count.
+    const arm = elbow.sub(joint).normalize(), limb = new Set(bones.flatMap(({ name }, j) => (/arm.*_l$/.test(name) ? [j] : [])));
+    const last = ({ attributes: { position, skinIndex, skinWeight } }, points) => points.reduce((most, i) => {
+      const own = [0, 1, 2, 3].reduce((sum, c) => sum + (limb.has(skinIndex.getComponent(i, c)) ? skinWeight.getComponent(i, c) : 0), 0);
+      return own > .9 ? Math.max(most, p.fromBufferAttribute(position, i).sub(joint).dot(arm)) : most;
+    }, 0);
+    const hem = last(cloth.geometry, Array.from({ length: cloth.geometry.attributes.position.count }, (_, i) => i));
+    // The corners of the skin that is left out.
+    const { index, userData: { fullIndex } } = skin.geometry, faces = ({ array }) => Array.from({ length: array.length / 3 }, (_, k) => Array.from(array.slice(3 * k, 3 * k + 3)));
+    const drawn = new Set(faces(index).map(String)), end = last(skin.geometry, faces(fullIndex).filter(face => !drawn.has(String(face))).flat());
+    assert.ok(hem > .08 && end > .02, `hem ${hem} m and skin ${end} m down the arm`);
+    assert.ok(hem - end > .025, `the skin ends ${(1000 * (hem - end)).toFixed()} mm inside the hem`);
+  }
+  figure.dispose();
+});
+
+for (const bare of [true, false]) test(bare ? 'close cloth keeps its distance from skin that turns' : 'a sleeve over covered skin goes only part of the way', () => {
+  // Fails if thin cloth only slides along with skin that the shape tilts: under the arm the skin then shows through.
+  // Or if a sleeve takes the whole move: it then bunches up against the neck and the jaw.
+  const sheet = height => {
+    const geometry = new PlaneGeometry(.2, .2, 8, 8).translate(0, 0, height), count = geometry.attributes.position.count;
+    geometry.setAttribute('skinIndex', new Uint16BufferAttribute(new Uint16Array(4 * count), 4));
+    geometry.setAttribute('skinWeight', new Float32BufferAttribute(Float32Array.from({ length: 4 * count }, (_, i) => +(i % 4 === 0)), 4));
+    return Object.assign(new SkinnedMesh(geometry, new MeshBasicMaterial()), { morphTargetDictionary: {}, morphTargetInfluences: [] });
+  };
+  // Sleeves let go of the shoulder farther down the arm than this sheet reaches.
+  const arm = Object.assign(new Bone(), { name: 'upperarm_l' }), lower = Object.assign(new Bone(), { name: 'lowerarm_l' });
+  lower.position.x = .28;
+  arm.add(lower);
+  arm.updateMatrixWorld(true);
+  const skin = sheet(0), cloth = sheet(.006), angle = 1, { position, normal } = skin.geometry.attributes, axis = new Vector3(1, 0, 0), p = new Vector3(), q = new Vector3();
+  const turned = attribute => new Float32BufferAttribute(Array.from({ length: attribute.count }, (_, i) => p.fromBufferAttribute(attribute, i).applyAxisAngle(axis, angle).sub(q.fromBufferAttribute(attribute, i)).toArray()).flat(), 3);
+  skin.geometry.morphAttributes = { position: [turned(position), turned(position)], normal: [turned(normal), turned(normal)] };
+  skin.bind(new Skeleton([arm, lower]));
+  skin.morphTargetDictionary = { [RAISED.l]: 0, [RAISED.r]: 1 };
+  if (!bare) {
+    skin.geometry.userData.fullIndex = skin.geometry.index;
+    skin.geometry.setIndex([]);
+  }
+  for (const _ of raiseClothes(skin, [cloth], () => {}));
+  const facing = new Vector3(0, 0, 1).applyAxisAngle(axis, angle), move = cloth.geometry.morphAttributes.position[cloth.morphTargetDictionary[RAISED.l]];
+  for (let i = 0; i < move.count; i++) {
+    if (!bare) {
+      p.fromBufferAttribute(cloth.geometry.attributes.position, i);
+      assert.ok(q.fromBufferAttribute(move, i).length() < .6 * p.distanceTo(p.clone().applyAxisAngle(axis, angle)) + 1e-9);
+      continue;
+    }
+    const height = p.fromBufferAttribute(cloth.geometry.attributes.position, i).add(q.fromBufferAttribute(move, i)).dot(facing);
+    assert.ok(Math.abs(height - .006) < 1e-5, 'cloth is ' + height + ' from the skin');
+  }
+});
+
+test('the shape comes and goes with the arm without a pop', needs, async () => {
+  // Fails if skin or cloth jumps from one degree to the next on the way up.
+  const figure = assembleHuman(await base('female'), { family: 'female', level: 'live', wardrobe: [top, 'trousers'] }), meshes = [skinOf(figure), clothOf(figure)];
+  const at = raise => { figure.setPose(arms(raise, 8)); return meshes.map(mesh => posed(mesh, figure)); };
+  let before = at(60);
+  for (let raise = 61; raise <= 170; raise++) {
+    const after = at(raise);
+    meshes.forEach((mesh, m) => {
+      let most = 0;
+      after[m].forEach((p, i) => { most = Math.max(most, p.distanceTo(before[m][i])); });
+      // The hand is .75 m from the joint and goes 13 mm in a degree.
+      assert.ok(most < .02, mesh.name + ' jumps ' + most + ' at ' + raise + '°');
+    });
+    before = after;
+  }
+  figure.dispose();
+});
+
+test('a base without the targets keeps its clothes as they were', needs, async () => {
+  // Fails if every garment gets empty shapes, which cost memory, on bases that have none.
+  const figure = assembleHuman(await base('female', false), { family: 'female', level: 'live', wardrobe: [top, 'trousers'] });
+  figure.setPose(arms(168));
+  assert.equal(clothOf(figure).morphTargetDictionary?.raised_l, undefined);
+  figure.dispose();
+});
+
+test('an exported clip carries the shape, and a rig made with raised arms can lower them', needs, async () => {
+  // Fails if a file shows the shoulder that joints alone make, or keeps the shape of raised arms on hanging ones.
+  const figure = assembleHuman(await base('female'), { family: 'female', level: 'live', wardrobe: [top, 'trousers'] }), skinIn = rig => rig.parts.find(part => part.morphs.some(({ name }) => name === RAISED.l));
+  figure.setPose(arms(0));
+  const rest = rigFigure(figure), clip = bakeClip(figure, rest, { name: 'reach', duration: 1, pose: t => figure.setPose(arms(168 * t, 8)) }, { fps: 4, cloth: 0 });
+  assert.equal(rest.weights[RAISED.l], 0);
+  for (const name of Object.values(RAISED)) assert.ok(clip.weights[name][0] === 0 && clip.weights[name].at(-1) > .9, name + ' in the clip: ' + clip.weights[name]);
+  figure.setPose(arms(168, 8));
+  for (const expressions of [true, false]) {
+    const up = rigFigure(figure, { expressions }), [a, b] = [rest, up].map(rig => skinIn(rig).position);
+    assert.ok(up.weights[RAISED.l] > .9);
+    assert.ok(a.every((v, i) => Math.abs(v - b[i]) < 2e-3), 'the shape is baked into the bind pose');
+  }
+  figure.dispose();
+});

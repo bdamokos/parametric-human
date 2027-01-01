@@ -10,7 +10,6 @@ import { above, beneath, blur, shouldersAt, tuck } from './push-plan.mjs';
 import { shortOf } from './aid-fit.mjs';
 import { hipsOf, outOf, settleTip, shoeOf } from './aid-room.mjs';
 import { table } from './rolling.mjs';
-import { toesUnder } from '../shared/sole-profile.mjs';
 
 const HZ = 60;
 const sign = side => side === 'left' ? 1 : -1;
@@ -127,7 +126,7 @@ export function footOf(plan, rig, side, t) {
     const ahead = next ? smooth(((plan.hips?.(t) ?? s) - s - .2 * rig.legLength) / (.3 * rig.legLength)) : 0;
     pitch = on(last) * down + off(next) * Math.max(up * up, ahead);
   }
-  const toeBend = pitch < 0 ? toesUnder(-pitch) * (swing === null ? 1 : 1 - smooth(swing / .5)) : 0;
+  const toeBend = pitch < 0 ? leg.toes(-pitch) * (swing === null ? 1 : 1 - smooth(swing / .5)) : 0;
   const { height, forward } = leg.sole?.(pitch, toeBend) ?? rocker(leg, pitch);
   let lay = null, floor = p.floor;
   if (plan.sloping) {

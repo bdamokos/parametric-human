@@ -83,8 +83,9 @@ function bentHead({ skeleton }, eyes, least) {
 // round, the first one too, and in one more. Keep the original vertices
 // (including the attachment samples) and the existing pose basis. Project new
 // midpoints using the two tangent planes, avoiding changes to the eyelid
-// clearance.
-export function* refineSkin(mesh, eyes, { all = true, hands, also, often, more = [], feet, least = 5e-5, passes = 2 } = {}) {
+// clearance. `common` has the attributes that all people of a base share: they
+// alone are what the rounds see, so that all are divided alike.
+export function* refineSkin(mesh, eyes, { all = true, hands, also, often, more = [], feet, common, least = 5e-5, passes = 2 } = {}) {
   const source = mesh.geometry, n = source.attributes.position.count, bent = bentHead(mesh, eyes, least), rounds = [];
   if (all) rounds.push(null);
   else if (hands) rounds.push(now => {
@@ -99,7 +100,7 @@ export function* refineSkin(mesh, eyes, { all = true, hands, also, often, more =
   if (often) rounds.push(often);
   // Last rounds for forms that are finer still.
   rounds.push(...more);
-  const { geometry, edges } = yield* divide(source, eyes, rounds, feet);
+  const { geometry, edges } = yield* divide(source, eyes, rounds, feet, common);
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
   geometry.userData.sourceIndex = source.index;
@@ -134,8 +135,20 @@ function lengthen({ array, itemSize, normalized }, edges, joint = false) {
   return new BufferAttribute(values, itemSize, normalized);
 }
 
+// Most targets of a body are only read for the table that the graphics card gets, or
+// not at all. So `array` of a longer one is made when somebody asks for it, and
+// `glance` gives the same without keeping it.
+function lengthenLater(target, ends) {
+  const { itemSize, normalized } = target, attribute = new BufferAttribute(new Float32Array(0), itemSize, normalized);
+  let known = false;
+  const keep = value => { known = true; Object.defineProperty(attribute, 'array', { value, writable: true, enumerable: true, configurable: true }); return value; };
+  attribute.count = target.count + ends.length / 2;
+  Object.defineProperty(attribute, 'array', { enumerable: true, configurable: true, get: () => keep(lengthen(target, ends).array), set: keep });
+  return Object.assign(attribute, { glance: () => known ? attribute : lengthen(target, ends) });
+}
+
 // Figures of one base ask for the same midpoints. While one of them is there, the
-// next takes its edges and the targets lengthened by them, 60 MB, as they are.
+// next takes its edges and the targets lengthened by them, up to 80 MB, as they are.
 const common = [], targets = new WeakMap();
 function midpoints(ends) {
   let edges;
@@ -151,7 +164,7 @@ function midpoints(ends) {
   }
   const made = targets.get(edges);
   return { edges, longer(target) {
-    if (!made.has(target)) made.set(target, lengthen(target, ends));
+    if (!made.has(target)) made.set(target, target.array instanceof Float32Array ? lengthenLater(target, ends) : lengthen(target, ends));
     return made.get(target);
   } };
 }
@@ -212,14 +225,24 @@ function* halve(list, n, keep) {
 // from the whole body. Neighbouring triangles are divided to match. Hair and
 // accessories fit the whole, untucked body, so that is divided along, and its
 // shape decides the curve. Returns the ends of the edges too, one pair per new
-// vertex.
-function* divide(source, eyes, rounds, feet) {
+// vertex. The points that the rounds see, those of `common`, are divided along.
+function* divide(source, eyes, rounds, feet, common) {
   const geometry = new BufferGeometry(), { fullIndex, fullPosition } = source.userData, start = source.attributes.position.count, split = [];
   let { position, normal, skinIndex, skinWeight } = source.attributes, index = source.index.array, full = fullIndex?.array;
   let whole = fullPosition === position ? undefined : fullPosition;
   const p = new Vector3(), q = new Vector3(), aNormal = new Vector3(), bNormal = new Vector3(), centre = new Vector3();
+  let seen = common?.position.count === start && (common.position !== (whole ?? position) || common.normal !== normal) ? { position: common.position, normal: common.normal } : null;
+  // Puts the middle `id` of an edge where the skin is round, or on the foot.
+  function bend(at, normal, id, i, j) {
+    centre.fromBufferAttribute(at, id);
+    if (eyes && p.set(...(centre.x > 0 ? eyes.l : eyes.r)).distanceTo(centre) < .043) return;
+    if (feet?.low(at, i, j)) return void at.setXYZ(id, ...feet.middle(at, normal, i, j));
+    const sag = q.fromBufferAttribute(at, j).sub(p.fromBufferAttribute(at, i)).dot(bNormal.fromBufferAttribute(normal, j).sub(aNormal.fromBufferAttribute(normal, i))) / 8;
+    centre.addScaledVector(p.fromBufferAttribute(normal, id).normalize(), Math.max(-.001, Math.min(.001, sag)));
+    at.setXYZ(id, centre.x, centre.y, centre.z);
+  }
   for (const round of rounds) {
-    const n = position.count, body = whole ?? position, keep = round?.({ position: body, normal, skinIndex, skinWeight });
+    const n = position.count, body = whole ?? position, keep = round?.({ position: body, normal, ...seen, skinIndex, skinWeight });
     const { edges, cut } = yield* halve(keep && full || index, n, keep), blend = skinBlender({ skinIndex, skinWeight });
     index = cut(index);
     full &&= cut(full);
@@ -228,6 +251,7 @@ function* divide(source, eyes, rounds, feet) {
     [position, normal] = [position, normal].map(a => lengthen(a, edges));
     [skinIndex, skinWeight] = [skinIndex, skinWeight].map(a => lengthen(a, edges, true));
     whole &&= lengthen(whole, edges);
+    seen &&= { position: lengthen(seen.position, edges), normal: lengthen(seen.normal, edges) };
     for (let k = 0; k < edges.length; k += 2) {
       if (!(k % 8192)) yield;
       const i = edges[k], j = edges[k + 1], id = n + k / 2, skin = blend([[i, .5], [j, .5]]);
@@ -235,6 +259,7 @@ function* divide(source, eyes, rounds, feet) {
         skinIndex.setComponent(id, b, skin[b][0]);
         skinWeight.setComponent(id, b, skin[b][1]);
       }
+      if (seen) bend(seen.position, seen.normal, id, i, j);
       centre.fromBufferAttribute(position, id);
       if (eyes && p.set(...(centre.x > 0 ? eyes.l : eyes.r)).distanceTo(centre) < .043) continue;
       if (feet?.low(body, i, j)) {
@@ -311,7 +336,7 @@ function polishPose(mesh, edges, start, eyes) {
     const rest = mesh.applyBoneTransform(id, centre);
     change.lerpVectors(point(i), point(j), .5).sub(mesh.getVertexPosition(id, a))
       .add(mesh.applyBoneTransform(id, mid)).sub(rest);
-    if (change.lengthSq() > 1e-12) write(id, mid.add(change), .00045);
+    if (change.lengthSq() > 1e-12) write(id, a.add(change), .00045);
   }
   upload(position);
   if (color) contactShade(mesh, color);

@@ -4,6 +4,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { X, Y, Z, rotation } from './locomotion-rig.mjs';
 import { V, mix } from './floor-body.mjs';
+import { smoothstep } from './vectors.mjs';
 
 const DEG = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const TRUNK = { x: 0, y: 0, z: 0, turn: 0, roll: 0, lean: 0, twist: 0, side: 0, bend: 0, look: 0, tilt: 0, nod: 0 };
@@ -49,8 +50,8 @@ const calfTurn = (hip, knee, ankle) => {
 };
 
 // Fit a stance. Legs are `sole` on the floor, `shin` with the knee down, or
-// `lie` beside a seat. The seat bears weight if `sits`.
-export function fitStance(body, spec) {
+// `lie` beside a seat. The seat bears weight if `sits`. In short steps.
+export function* fitStance(body, spec) {
   const at = trunk(spec.trunk), up = { near: { knee: .06, ankle: .09 }, far: { knee: .06, ankle: .09 }, ...structuredClone(spec.up ?? {}) };
   let stance, place = at;
   for (let pass = 0; pass < 9; pass++) {
@@ -106,6 +107,7 @@ export function fitStance(body, spec) {
       if (want.kind === 'shin' || want.rests) give(gap, gap => { up[leg].knee -= gap; });
       else if (gap < 0) give(gap, gap => { up[leg].knee = Math.max(want.up ?? 0, up[leg].knee) - gap; });
     }
+    yield;
     if (worst < 2e-5) break;
   }
   // What tells later which way a knee points: its hip, and a foot's heading.
@@ -118,6 +120,11 @@ export function fitStance(body, spec) {
 }
 
 // ---- The stances. `ease` is how supple somebody is, from 0 to 1.
+
+// What makes room for a `belly` at term, as in floor-stance.mjs: feet further
+// apart and turned out, knees over them, and a trunk that comes less far down.
+const ROOM = { squat: { wide: .12, turn: 28, out: 28, lean: .83 }, kneel: { across: .17, reach: -.14, turn: 30, out: 30, lean: .78 }, roll: .7 };
+const upright = (at, share, belly) => ({ ...at, lean: at.lean * mix(1, share, belly), bend: at.bend * mix(1, share, belly) });
 
 export function crossLegged({ ease = .6, relaxed = false }) {
   const slump = relaxed ? 1 : 0;
@@ -138,51 +145,68 @@ export function sideSit({ ease = .6 }) {
     hands: { near: { kind: 'floor', at: [.42, .02], turn: 5 }, far: { kind: 'thigh', along: .62 } } };
 }
 
-export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, toes = 'under', across = .235, reach = .5, forward = 0, nod = 4, task } = {}) {
+// The front foot of somebody on one knee, from that knee.
+export const frontFoot = (belly, { across, reach } = { across: .235, reach: .5 }) => ({ across: across + ROOM.kneel.across * belly, reach: reach + ROOM.kneel.reach * belly });
+
+// How far that foot goes out for a belly. At the shoelaces the arms are beside the knee or
+// between the knees: with the foot halfway out, one would go through the knee.
+export const opening = ({ task, belly }) => task !== 'shoelace' ? belly : belly ** 2 < .4 ? 0 : 1;
+
+export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, toes = 'under', across, reach, forward = 0, nod = 4, task, belly = 0, open = opening({ task, belly }) } = {}) {
+  ({ across, reach } = { ...frontFoot(open), ...across && { across, reach } });
   const s = Math.sin(turn * DEG), c = Math.cos(turn * DEG), on = (x, z) => [knee[0] + x * c + z * s, knee[1] - x * s + z * c];
   const [fx, fz] = on(across, reach), [hx, hz] = on(.105, forward);
   const at = (across, up, ahead) => { const [x, z] = on(across, ahead); return [x, up, z]; };
+  // Over a large belly the arms are too short for the bow, and the hands stay above it.
+  const foot = (7 + ROOM.kneel.turn * open) * DEG, short = smoothstep((belly ** 2 - .2) / .6), bow = s => {
+    const out = s * .10, ahead = s > 0 ? .15 : .137;
+    return at(across + mix(out * Math.cos(foot) + ahead * Math.sin(foot), out - .06 * open, short), mix(.165, .225, short), reach + mix(ahead * Math.cos(foot) - out * Math.sin(foot), .18, short));
+  };
   // What the hands do on one knee, and how far the trunk comes down for it.
   const doing = {
-    // Both hands on the bow of the front shoe.
-    shoelace: { trunk: { lean: 24, bend: 86, nod: 68, side: 9, twist: 7 }, hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand,
-      { kind: 'at', at: at(across + s * .10, .225, reach + .18), fingers: [-s * .48, -.86, -.12], palm: [-s * .6, .2, -.75], out: .5, back: .1, grasp: 'pinch' }])) },
+    // Both hands on the bow of the front shoe, the arms between the knees if that foot is turned out.
+    shoelace: { trunk: { lean: 24, bend: 86, nod: 68, side: open ? 14 * belly ** 2 - 20 : 9, twist: open ? 0 : 7 }, hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand,
+      { kind: 'at', at: bow(s), fingers: [-s * .48, -.86, -.12], palm: [-s * .6, .2, -.75], out: .5, back: .1, grasp: 'pinch' }])) },
     pick_up: { trunk: { lean: 16, bend: 56, nod: 46, side: -12, twist: -4 }, hands: { near: { kind: 'thigh', along: .8, out: .5 }, far: { kind: 'at', at: at(-.08, .20, .46), fingers: [.1, -.93, .36], palm: [.25, -.25, -.9], out: .3, grasp: 'pinch' } } },
     // Upright, the head level with somebody on a chair.
     speak: { trunk: { lean: 5, bend: 13, nod: 1, tilt: 3 }, hands: { near: { kind: 'thigh', along: .82 }, far: { kind: 'thigh', leg: 'near', along: .60, inward: -.02, turn: 35, out: .1 } } },
   }[task];
   return { name: 'half_kneel',
-    trunk: { x: hx, z: hz, y: .56, turn, lean, bend, nod, ...doing?.trunk },
-    near: { kind: 'sole', x: fx, z: fz, turn: turn + 7, out: turn + 7 },
+    // Down to a shoe the trunk comes as far as it can, until the belly is really in the way.
+    trunk: upright({ x: hx, z: hz, y: .56, turn, lean, bend, nod, ...doing?.trunk }, ROOM.kneel.lean, task === 'shoelace' ? belly ** 2 : belly),
+    near: { kind: 'sole', x: fx, z: fz, turn: turn + 7 + ROOM.kneel.turn * open, out: turn + 7 + ROOM.kneel.out * open },
     far: { kind: 'shin', knee, to: turn + 180 + 3, toes },
     hands: doing?.hands ?? { near: { kind: 'thigh', along: .8 }, far: { kind: 'hang' } } };
 }
 
 // Off the seat and over the knee that stays down, on a hand and that knee.
-export function rollOver({ knee, turn }) {
-  return { turn: .7 * turn, x: .42 * knee[0], z: .34 * knee[1] + .04, y: .36, lean: 11, bend: 58, side: 36, roll: 2, look: 6, nod: 26 };
+export function rollOver({ knee, turn, belly = 0 }) {
+  return upright({ turn: .7 * turn, x: .42 * knee[0], z: .34 * knee[1] + .04, y: .36, lean: 11, bend: 58, side: 36, roll: 2, look: 6, nod: 26 }, ROOM.roll, belly);
 }
 
 // On the way up from one knee: the weight goes over the front foot, the hips
 // follow, and the back foot pushes off its toes.
-export function pushOff({ knee = [-.105, 0], turn = 0, across, reach, foot }) {
-  const low = halfKneel({ knee, turn, across, reach, forward: .30, lean: 26, bend: 40, nod: 16 });
+export function pushOff({ knee = [-.105, 0], turn = 0, across, reach, belly, open, foot }) {
+  const low = halfKneel({ knee, turn, across, reach, belly, open, forward: .30, lean: 26, bend: 40, nod: 16 });
   return { ...low, name: 'push_off', trunk: { ...low.trunk, y: .80 }, far: { kind: 'sole', ...foot, lift: 58, out: turn - 4 } };
 }
 
 // In a skirt the knees stay together, with the arms round them. Raised heels bring
-// them up, and somebody who holds them there leans on.
-export function squat({ heels = 'flat', depth = 1, closed = false }) {
-  const raised = heels === 'raised', wide = closed ? .1 : .227, turn = closed ? 4 : 20, out = closed ? 3 : 30, up = raised ? .085 : 0;
-  const [lean, bend, nod] = !raised ? [8, 48, 14] : closed ? [4, 36, 10] : [-4, 24, 6];
+// them up, and somebody who holds them there leans on. The weight is over the feet,
+// on raised heels over the balls of the feet.
+export function squat({ heels = 'flat', depth = 1, closed = false, belly = 0 }) {
+  const raised = heels === 'raised', room = ROOM.squat, wide = closed ? .1 : .227 + room.wide * belly, turn = closed ? 4 : 20 + room.turn * belly, out = closed ? 3 : 30 + room.out * belly, [up, ahead] = raised ? [.085, .06] : [0, 0];
+  const [lean, bend, nod] = raised ? [4, 35, 10] : [8, 48, 14];
+  // The higher knees lift the forearms that lie across them, and push hands that go round them ahead.
+  const { at: hold, elbow } = raised ? { at: [.65, .56], elbow: [.5, .8, .3] } : { at: [.55, .5], elbow: [.4, .72, .25] };
   return { name: 'deep_squat',
-    trunk: { y: mix(.6, raised ? closed ? .39 : .36 : .375, depth), z: raised ? -.09 : -.18, lean, bend, nod },
+    trunk: upright({ y: mix(.6, raised ? .395 : .375, depth), z: raised ? closed ? -.065 : -.025 : -.18, lean, bend, nod }, room.lean, belly),
     near: { kind: 'sole', x: wide, z: 0, turn, out, lift: raised ? 34 : 0 }, far: { kind: 'sole', x: -wide, z: 0, turn: -turn, out: -out, lift: raised ? 34 : 0 },
-    hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand, closed ? { kind: 'at', at: [s * .11, .47 + up, s > 0 ? .54 : .57], fingers: [-s * .9, -.3, .1], palm: [-s * .1, -.1, -1], elbow: [s * .8, .62 + up, .3] } : { kind: 'at', at: [s * .1, .55, .5], fingers: [-s * .45, -.5, .7], palm: [-s * .5, -.8, -.1], elbow: [s * .4, .72, .25] }])) };
+    hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand, closed ? { kind: 'at', at: [s * .11, .47 + up, (s > 0 ? .54 : .57) + ahead], fingers: [-s * .9, -.3, .1], palm: [-s * .1, -.1, -1], elbow: [s * .8, .62 + up, .3] } : { kind: 'at', at: [s * .1, ...hold], fingers: [-s * .45, -.5, .7], palm: [-s * .5, -.8, -.1], elbow: [s * elbow[0], elbow[1], elbow[2]] }])) };
 }
 
-export function standing({ x = 0, z = 0, turn = 0, feet } = {}) {
+export function standing({ x = 0, z = 0, turn = 0, open = 0, feet } = {}) {
   const s = Math.sin(turn * DEG), c = Math.cos(turn * DEG);
   const foot = (side, out) => ({ kind: 'sole', x: x + side * .135 * c, z: z - side * .135 * s, turn: turn + out, out: turn + out });
-  return { name: 'standing', trunk: { x, z, y: 1.12, turn, lean: 0, bend: 1, nod: 1 }, near: foot(1, 7), far: foot(-1, -7), ...feet, hands: { near: { kind: 'stand' }, far: { kind: 'stand' } } };
+  return { name: 'standing', trunk: { x, z, y: 1.12, turn, lean: 0, bend: 1, nod: 1 }, near: foot(1, 7 + ROOM.kneel.turn * open), far: foot(-1, -7 - 10 * open), ...feet, hands: { near: { kind: 'stand' }, far: { kind: 'stand' } } };
 }

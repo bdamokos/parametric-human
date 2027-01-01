@@ -4,7 +4,7 @@
 // the phases below. See docs/modules.md.
 import { Color, Vector3 } from 'three';
 import { attachMesh } from '../attach.mjs';
-import { contract } from '../contract.mjs';
+import { checkFormat, contract } from '../contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from '../detail.mjs';
 import { CLOTHED } from '../garment.mjs';
 import { adultForm, families } from '../families.mjs';
@@ -59,7 +59,7 @@ function readAsset(source, kind) {
   if (!scene?.isObject3D || meta?.kind !== kind) {
     throw new TypeError(kind === 'body' ? 'Expected a decoded parametric human base' : 'Expected a decoded base of kind ' + kind);
   }
-  if (meta.schema !== contract.schema) throw new RangeError('Unsupported base schema ' + meta.schema + '. Rebuild with the current builder.');
+  checkFormat(meta);
   // Clothes that were sewn for this base lie in a scene beside it.
   const clothes = source.scenes?.find(s => s.name === asset.clothes.scene);
   return { scene, meta, sewn: name => clothes?.getObjectByName(name) };
@@ -192,6 +192,9 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   });
   for (const object of remove) object.removeFromParent();
   claim([root, ...lod.flat()]);
+  // The skin as all people of this base have it, before any of them gets a body of their own.
+  const { attributes: first, userData: { fullPosition } = {} } = lod[0].find(object => object.material.name === asset.materials.skin)?.geometry ?? {};
+  const untouched = first && { position: fullPosition ?? first.position, normal: first.normal };
   yield;
   const parts = { root, bones, meshes, form }, calmed = yield* form.settle?.(parts, facts.meta, identity, facts.own) ?? [];
   yield;
@@ -373,7 +376,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
         installed.push(yield* run(figure, facts, states.get(id)));
         yield;
       }
-      // The resting base decides where the skin is divided, so that every
+      // The untouched base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints }, wanted = [];
       for (const { id, run } of steps(features, 'edges')) wanted.push((yield* run(base, facts, states.get(id))) ?? {});
@@ -399,7 +402,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
         return (a, b) => each.some(ask => ask(a, b));
       });
       const divide = (all, often) => refineSkin(skin, meta.eyes, {
-        all, hands: i => hands.some(on => on(i)), also, often, more, feet, passes: ends.length || feet ? 3 : 2,
+        all, hands: i => hands.some(on => on(i)), also, often, more, feet, common: untouched, passes: ends.length || feet ? 3 : 2,
       });
       if (round) {
         installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth'), often));
@@ -499,7 +502,6 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
         if (!done) yield* shapeLast();
         if (still) {
           pose.settleArms(() => {});
-          motion.tread();
           motion.reach(entry.pockets, true);
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) yield* made(hook.afterPose?.(figure.state, entry));
           restHanging(figure);
@@ -537,6 +539,17 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
       return figure.state;
     };
     figure.setPose = entry => finish(posing(entry));
+    // The joints alone, for whoever looks through many poses. Clothes keep the folds they
+    // have, and the fingers their round skin, until they are asked for.
+    figure.poseJoints = entry => {
+      const was = still, { userData } = skin, { stillness } = userData;
+      still = true;
+      userData.stillness = Infinity;
+      try { return finish(posing(entry)); } finally {
+        still = was;
+        userData.stillness = stillness;
+      }
+    };
     yield;
     // Arms are measured against the clothes as they were cut, before anything drapes them.
     yield* calibrate(figure.skeleton);

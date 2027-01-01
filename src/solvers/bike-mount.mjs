@@ -28,13 +28,13 @@ const OVER = {
   time: 3.6, point: 28, heel: [1.5, 1.95], step: [.1, .55, .42, -.26, -8], stand: [.6, 1.1], lift: 1.25, land: 2.95,
   lean: [[0, 5], [.7, 5], [1.45, 4], [1.75, 7.8], [2.07, 14], [2.5, 16], [3, 10], [3.6, 0]],
   steer: [[0, 0], [1.3, 3], [2.3, 4], [3.6, 0]],
-  hips: [[0, [0, 0]], [.6, [.434, -.067]], [1.35, [.37, -.068]], [1.7, [.388, -.038]], [2.02, [.39, .12]], [2.45, [.28, .13]], [3, [.17, .125]], [3.6, [0, 0]]],
-  pelvis: [[0, [0, 0, 0]], [.7, [4, 0, 8]], [1.45, [27, 4, 16]], [1.97, [31, 36, 56]], [2.5, [-4, 20, 36]], [3.6, [0, 0, 0]]],
+  hips: [[0, [0, 0]], [.6, [.434, -.067]], [1.35, [.37, -.068]], [1.7, [.405, -.035]], [2.02, [.396, .13]], [2.45, [.28, .13]], [3, [.17, .125]], [3.6, [0, 0]]],
+  pelvis: [[0, [0, 0, 0]], [.7, [4, 0, 8]], [1.45, [27, 4, 16]], [1.97, [31, 46, 56]], [2.5, [-4, 20, 36]], [3.6, [0, 0, 0]]],
   chest: [[0, [0, 0, 0]], [.7, [2, 0, 14]], [1.5, [6, -8, 17]], [1.85, [23, -7, 8]], [2.2, [14, 0, 27]], [2.7, [-14, 9, 39]], [3.6, [0, 0, 0]]],
   head: [[0, [0, 0, 0]], [.7, [8, 0, 24]], [1.6, [14, 0, 26]], [2.4, [10, 0, 20]], [3.6, [0, 0, 0]]],
   // The ankle in the plane of the leaning bicycle, up from the road, and where the knee points.
-  swing: [[1.25, [.42, .11, -.26]], [1.55, [.40, .56, -.66]], [1.86, [.34, 1.32, -.92]], [2.08, [.05, 1.36, -.80]], [2.28, [-.29, 1.06, -.58]], [2.5, [-.40, .70, -.32]], [2.95, [0, 0, 0]]],
-  knee: [[1.25, [0, 0, 1]], [1.8, [.05, 0, .4]], [2.08, [-.4, 1, .3]], [2.45, [-.8, .3, .8]], [2.95, [-.3, 0, 1]]],
+  swing: [[1.25, [.42, .11, -.26]], [1.57, [.44, .58, -.83]], [1.84, [.45, 1.34, -.92]], [2.18, [-.31, 1.22, -.5]], [2.33, [-.41, 1.11, -.42]], [2.5, [-.4, .7, -.32]], [2.95, [0, 0, 0]]],
+  knee: [[1.25, [0, 0, 1]], [1.55, [.56, -1.5, -.51]], [1.86, [-.45, -.65, -.13]], [1.96, [-1.41, -.35, .88]], [2.18, [-1.5, .55, .34]], [2.49, [-1.32, .62, 1.5]], [2.95, [-.3, 0, 1]]],
   // How far the fists are turned forward on their grips, near and far, in radians.
   near: [[0, .15], [1.1, .55], [1.9, 1.55], [3, .1], [3.6, 0]], far: [[0, .45], [1.2, .14], [1.95, .12], [2.35, -.58], [2.7, -.6], [3.6, 0]],
   // Where the near elbow points from its grip, in metres.
@@ -164,9 +164,13 @@ function lowering(plan) {
   return table(above(list, 3), step);
 }
 
+const timeOn = ({ duration, length, off }, seconds) => { const u = clamp(seconds, 0, duration) / duration * length; return off ? length - u : u; };
+// Where the bicycle is, without a pose.
+export const mountedAt = (plan, seconds) => frameAt(plan, timeOn(plan, seconds)).cycle;
+
 export function evaluateBikeMount(skeleton, plan, seconds) {
   checkTime(skeleton, plan, seconds);
-  const { ride, last, k, side } = plan, time = clamp(seconds, 0, plan.duration), u = time / plan.duration * plan.length, t = plan.off ? plan.length - u : u;
+  const { ride, last, k, side } = plan, time = clamp(seconds, 0, plan.duration), t = timeOn(plan, seconds);
   const frame = frameAt(plan, t), { cycle, steer, roll, turn, center } = frame;
   const feet = pair(s => footAt(plan, frame, s)), fore = ramp(t, 2.4, plan.length), braking = ramp(t, plan.length - .7, plan.length - .05), bar = barTurn(ride, cycle.q, steer);
   let brake = 0;

@@ -3,6 +3,7 @@ import { BufferAttribute, BufferGeometry, MathUtils, Matrix4, SkinnedMesh, Trian
 import { attachMesh, withHardware } from './attach.mjs';
 import { triangleCells } from './shared/closest.mjs';
 import { plain, releaseShared, samePlace, shareGeometry } from './geometry.mjs';
+import { unposed } from './shared/own-geometry.mjs';
 import { finish } from './shared/pose-grid.mjs';
 
 // The whole body surface, also after hideCovered has left part of it out.
@@ -302,9 +303,9 @@ export function posedWriter(mesh) {
       for (let k = 0; k < 16; k++) transform.elements[k] += m[k] * weight;
     }
     if (Math.abs(transform.determinant()) < .02) return;
-    start.fromBufferAttribute(position, i);
-    delta.copy(p).applyMatrix4(transform.invert()).sub(start).clampLength(0, limit);
-    start.add(delta);
+    // The shapes the mesh has now come on top of what is stored.
+    delta.copy(p).applyMatrix4(transform.invert()).sub(unposed(mesh, i, start)).clampLength(0, limit);
+    start.fromBufferAttribute(position, i).add(delta);
     position.setXYZ(i, start.x, start.y, start.z);
   };
 }
@@ -315,6 +316,14 @@ export function bindGarment(figure, geometry, material, { lod = [0, 1] } = {}) {
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   return attachMesh(figure, mesh, { lod });
+}
+
+// What a page binds itself. The library fits its own garments to a bent knee where it makes them.
+export const guests = new WeakSet();
+export function bindGuest(...args) {
+  const mesh = bindGarment(...args);
+  guests.add(mesh);
+  return mesh;
 }
 
 // Leave out the body triangles that lie completely under clothing. `covered`

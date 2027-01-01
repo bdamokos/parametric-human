@@ -128,8 +128,9 @@ else for (const [file, recipe, past = {}] of [
   // The cuff lies between wrist and thigh here too: the right palm is 6 mm up over
   // the foot of the pouch, on its fingers and thumb.
   ['female', { build: 'broad', wardrobe: ['hoodie', 'jeans'] }, { hand_r: .007 }],
-  // The left thumb reaches past the tail of this shirt and stays straight there.
-  ['female', { wardrobe: ['oxford_shirt', 'pleated_skirt'] }, { thumb_03_l: .025 }],
+  // The thumbs reach past the tail of this shirt, which ends about 3 cm behind their tips,
+  // and stay straight over the skirt where that dips between the thighs.
+  ['female', { wardrobe: ['oxford_shirt', 'pleated_skirt'] }, { thumb_03_l: .025, thumb_03_r: .025 }],
 ]) test(`${file} in ${recipe.wardrobe.at(-1)} lays palms and fingers on the lap`, async t => {
   const human = assembleHuman(await loadHuman(join(bases, file + '_base.glb')), { level: 'live', ...recipe });
   t.after(() => human.dispose());

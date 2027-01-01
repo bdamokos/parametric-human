@@ -315,8 +315,9 @@ if (folder && existsSync(join(folder, 'female_base.glb')) && existsSync(join(fol
         let joint = 0;
         for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, joint)) joint = k;
         const name = mesh.skeleton.bones[skinIndex.getComponent(i, joint)].name;
-        if (name === 'hand_' + plan.key || name === 'lowerarm_' + plan.key)
-          samples.push({ mesh, i, palm: name.startsWith('hand_') && mesh.material.name === 'Human_skin' });
+        // The skin and the sleeve of a forearm turn with joints of their own.
+        if (/^(hand|hand_half|lowerarm|lowerarm_(twist_0\d|half|fold))_[lr]$/.test(name) && name.endsWith('_' + plan.key))
+          samples.push({ mesh, i, palm: name === 'hand_' + plan.key && mesh.material.name === 'Human_skin' });
       }
     });
     assert.ok(samples.some(s => s.palm) && samples.some(s => s.mesh.material.name === 'Garment_top'));

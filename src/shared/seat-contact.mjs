@@ -2,8 +2,10 @@
 // new pose, identity or trouser fit cannot leave stale world coordinates.
 import { Vector3 } from 'three';
 import { drapes, wornLevels } from './cloth.mjs';
+import { palmShare } from './hand-model.mjs';
 import { groupsOf, reliefOf, treeOf } from './cloth-relief.mjs';
 import { coverOf } from './own-geometry.mjs';
+import { finish } from './pose-grid.mjs';
 import { skinner } from './posed-points.mjs';
 
 const cache = new WeakMap();
@@ -23,73 +25,87 @@ function regions(skeleton, level = 0) {
 const listed = new WeakMap();
 const regionOf = (skeleton, meshes) => listed.get(meshes) ?? listed.set(meshes, sort(skeleton, meshes)).get(meshes);
 
-function sort(skeleton, meshes, cut) {
+// The joints or weights of all vertices as plain numbers.
+const numbers = attribute => !attribute.array || attribute.isInterleavedBufferAttribute || attribute.normalized ? Float64Array.from({ length: 4 * attribute.count }, (_, k) => attribute.getComponent(k >> 2, k & 3)) : attribute.array;
+
+const sort = (...given) => finish(sorting(...given));
+// One mesh after the other.
+function* sorting(skeleton, meshes, cut) {
   const { bones } = skeleton, result = { body: [], seat: [], back: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] }, hands: { l: [], r: [] } };
-  const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
+  const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_(half_)?[lr]$/.test(name) ? name.at(-1)
     : digitBone.test(name) ? name.replace(/_(half|pad)_/, '_') : null);
+  // In the middle of the wrist the hand begins where it has more than half of the skin.
+  const palm = bones.map(({ name }) => palmShare(name, name.at(-1)));
   const arm = bones.map(b => armBone.test(b.name)), free = bones.map((b, i) => arm[i] && !bladeBone.test(b.name));
-  const fore = bones.map(b => /^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name) ? b.name.at(-1) : null);
+  const fore = ['l', 'r'].map(s => bones.map(b => /^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name) && b.name.at(-1) === s));
   let skin, skirt = false;
   for (const mesh of meshes) {
     const name = mesh.material.name, tails = mesh.userData.contact === false;
     if (mesh.skeleton !== skeleton || (tails && !name?.startsWith('Garment_'))) continue;
-    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
-    const cover = coverOf(mesh.geometry), major = id => {
-      let most = 0;
-      for (let k = 1; k < 4; k++) if (cover.skinWeight.getComponent(id, k) > cover.skinWeight.getComponent(id, most)) most = k;
-      return label[cover.skinIndex.getComponent(id, most)];
+    yield;
+    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, J = numbers(skinIndex), W = numbers(skinWeight);
+    const cover = coverOf(mesh.geometry), same = cover.skinWeight === skinWeight, led = same ? J : numbers(cover.skinIndex), by = same ? W : numbers(cover.skinWeight);
+    const major = id => {
+      let most = 4 * id;
+      for (let k = most + 1; k < 4 * id + 4; k++) if (by[k] > by[most]) most = k;
+      if (palm[led[most]] !== .5) return label[led[most]];
+      let own = 0;
+      for (let k = 4 * id; k < 4 * id + 4; k++) own += palm[led[k]] * by[k];
+      return own < .5 ? null : label[led[most]];
     };
     const share = (id, on) => {
       let sum = 0;
-      for (let k = 0; k < 4; k++) if (on(skinIndex.getComponent(id, k))) sum += skinWeight.getComponent(id, k);
+      for (let k = 4 * id; k < 4 * id + 4; k++) if (on[J[k]]) sum += W[k];
       return sum;
     };
     const corners = index?.array ?? Uint32Array.from({ length: position.count }, (_, i) => i);
-    const kind = new Map(), pieces = [false, true].map(gives => ({ gives, map: new Map(), faces: [] })), own = new Map(), sleeves = { l: [], r: [] };
+    const kind = new Map(), pieces = [false, true].map(gives => ({ gives, ids: [], place: new Int32Array(position.count).fill(-1), faces: [] })), own = new Map(), sleeves = { l: [], r: [] };
     // Knuckles and pads round out with each picture. A hand that feels for the lap is
     // measured as it was cut, or its place would depend on the picture before.
     const skinned = name === 'Human_skin' && cut?.get(mesh), still = skinned?.length === 3 * position.count
-      ? ids => skinner(mesh, ids, Float64Array.from({ length: 3 * ids.length }, (_, k) => skinned[3 * ids[Math.floor(k / 3)] + k % 3])) : ids => skinner(mesh, ids);
+      ? ids => { const rest = new Float64Array(3 * ids.length); for (let k = 0; k < rest.length; k++) rest[k] = skinned[3 * ids[Math.floor(k / 3)] + k % 3]; return skinner(mesh, ids, rest); } : ids => skinner(mesh, ids);
     const { yields = [] } = mesh.userData, pieceOf = id => pieces[+yields.some(([from, to]) => id >= from && id < to)];
     for (const id of new Set(corners)) {
       const part = major(id);
       kind.set(id, part);
-      if (share(id, b => arm[b]) < .2) pieceOf(id).map.set(id, pieceOf(id).map.size);
-      else for (const s of ['l', 'r']) if (share(id, b => fore[b] === s) > .85) sleeves[s].push(id);
+      if (share(id, arm) < .2) { const { ids, place } = pieceOf(id); place[id] = ids.push(id) - 1; }
+      else for (const [k, s] of ['l', 'r'].entries()) if (share(id, fore[k]) > .85) sleeves[s].push(id);
       if (!part || part === 'lap' || tails) continue;
       if (!own.has(part)) own.set(part, []);
       own.get(part).push(id);
     }
     for (let i = 0; i < corners.length; i += 3) {
-      const face = [corners[i], corners[i + 1], corners[i + 2]], { map, faces } = pieceOf(face[0]);
-      if (!face.every(id => map.has(id))) continue;
-      faces.push(...face.map(id => map.get(id)));
+      const { place, faces } = pieceOf(corners[i]), a = place[corners[i]], b = place[corners[i + 1]], c = place[corners[i + 2]];
+      if (a >= 0 && b >= 0 && c >= 0) faces.push(a, b, c);
     }
-    for (const { gives, map, faces } of pieces) if (faces.length) {
-      const array = cut?.get(mesh) ?? position.array, pattern = Float32Array.from([...map.keys()].flatMap(id => [array[3 * id], array[3 * id + 1], array[3 * id + 2]]));
-      result.body.push({ ...skinner(mesh, [...map.keys()]), faces: Uint32Array.from(faces), pattern, gives });
+    for (const { gives, ids, faces } of pieces) if (faces.length) {
+      const array = cut?.get(mesh) ?? position.array, pattern = new Float32Array(3 * ids.length);
+      for (let k = 0; k < pattern.length; k++) pattern[k] = array[3 * ids[Math.floor(k / 3)] + k % 3];
+      result.body.push({ ...skinner(mesh, ids), faces: Uint32Array.from(faces), pattern, gives });
     }
+    if (own.size || sleeves.l.length || sleeves.r.length) yield;
     for (const s of ['l', 'r']) if (sleeves[s].length) {
-      const map = new Map(sleeves[s].map((id, i) => [id, i])), faces = [];
-      for (let i = 0; i < corners.length; i += 3) if ([0, 1, 2].every(k => map.has(corners[i + k]))) for (let k = 0; k < 3; k++) faces.push(map.get(corners[i + k]));
+      const place = new Int32Array(position.count).fill(-1), faces = [];
+      sleeves[s].forEach((id, i) => { place[id] = i; });
+      for (let i = 0; i < corners.length; i += 3) { const a = place[corners[i]], b = place[corners[i + 1]], c = place[corners[i + 2]]; if (a >= 0 && b >= 0 && c >= 0) faces.push(a, b, c); }
       result.hands[s].push({ ...still(sleeves[s]), ids: Uint32Array.from(sleeves[s].keys()), flat: new Float64Array(3 * sleeves[s].length), faces: Uint32Array.from(faces) });
     }
     for (const s of ['l', 'r']) if (sleeves[s].length) result.sleeves[s].push({ ...still(sleeves[s]).group(1, .008), cloth: name?.startsWith('Garment_') });
+    // The edges of each part too, on to the next segment. Those of a coarse hand are
+    // long enough to cut through the edge of a fold.
+    const ends = new Map([...own.keys()].map(key => [key, []]));
+    if (own.size) for (let i = 0; i < corners.length; i++) {
+      const a = corners[i], b = corners[i % 3 === 2 ? i - 2 : i + 1], next = kind.get(b);
+      if (next && next !== 'lap') ends.get(kind.get(a))?.push(a, b);
+    }
     for (const [key, ids] of own) {
       if (!result.patches.has(key)) result.patches.set(key, []);
       result.patches.get(key).push(still(ids).group(1, .006));
-      // Its edges too, on to the next segment. Those of a coarse hand are long
-      // enough to cut through the edge of a fold.
-      const mine = new Set(ids), ends = [];
-      for (let i = 0; i < corners.length; i++) {
-        const a = corners[i], b = corners[i % 3 === 2 ? i - 2 : i + 1];
-        if (mine.has(a) && kind.get(b) && kind.get(b) !== 'lap') ends.push(a, b);
-      }
       if (!result.edges.has(key)) result.edges.set(key, []);
-      result.edges.get(key).push(still(ends).group(2, .01));
+      result.edges.get(key).push(still(ends.get(key)).group(2, .01));
     }
     // The shoulder blades belong to the back, and the arms do not.
-    result.back.push(() => skinner(mesh, [...kind.keys()].filter(id => share(id, b => free[b]) < .5)).group(1, .03));
+    result.back.push(() => skinner(mesh, [...kind.keys()].filter(id => share(id, free) < .5)).group(1, .03));
     // Loose cloth hangs past the edge of a seat, so the legs inside bear
     // the weight. Trousers follow them all the way round.
     if (tails || mesh.userData.sewn) continue;
@@ -110,6 +126,27 @@ function sort(skeleton, meshes, cut) {
   }
   if (skin) result.seat.push(() => skin(skirt));
   return result;
+}
+
+// What the first search has to sort, ahead of it and in short steps.
+export function* sortedAhead(skeleton, level, others) {
+  const worn = wornLevels.get(skeleton), known = () => others ? listed.get(others) : cache.get(skeleton)?.[level], quietly = others || !worn ? run => run() : worn.quietly;
+  if (!known()) {
+    const work = sorting(skeleton, others ?? worn?.lod[level] ?? [], others ? undefined : worn?.cut);
+    let step;
+    while (!(step = quietly(() => work.next())).done) yield;
+    if (!cache.has(skeleton)) cache.set(skeleton, []);
+    if (others) listed.set(others, step.value);
+    else cache.get(skeleton)[level] ??= step.value;
+  }
+  yield;
+  yield* plant(known());
+}
+function* plant(region) {
+  if (region.tree) return;
+  region.groups = yield* groupsOf(region.body);
+  region.tree = treeOf(region.groups.flat());
+  region.flats = region.body.map(({ points }) => new Float64Array(points.length));
 }
 
 const up = new Vector3(0, 1, 0), span = new Float64Array(2);
@@ -193,11 +230,7 @@ let turn = 0;
 // `others`, a list of meshes to feel for in their place.
 export function clothedBody(skeleton, level, others) {
   const region = others ? regionOf(skeleton, others) : regions(skeleton, level), mark = ++turn;
-  if (!region.tree) {
-    region.groups = groupsOf(region.body);
-    region.tree = treeOf(region.groups.flat());
-    region.flats = region.body.map(({ points }) => new Float64Array(points.length));
-  }
+  finish(plant(region));
   const { tree, flats } = region, parts = region.body, soft = parts.some(({ gives }) => gives);
   parts.forEach((part, i) => part.bounds(region.groups[i], tree.boxes));
   tree.fit(mark, (group, boxes) => parts[group.part].take(group, boxes));

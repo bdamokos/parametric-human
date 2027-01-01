@@ -1,10 +1,17 @@
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
 import { skinBlender, transferring } from '../garment.mjs';
+import { around } from './last.mjs';
 import { footwearResponse } from './response-hooks.mjs';
 
 const { cos, sin, PI } = Math;
 const { lerp, euclideanModulo, clamp, smoothstep } = MathUtils;
 const tau = 2 * PI;
+
+/** A point of an upper, the way along its row and the way out. */
+export function tangents(surface, theta, row) {
+  const p = surface(theta, row), u = surface(theta + .01, row).sub(surface(theta - .01, row)).normalize();
+  return { p, u, n: u.clone().cross(surface(theta, row + .12).sub(surface(theta, row - .12))).normalize() };
+}
 
 // A compressed furrow and the lifted leather on either side. The break
 // fans out towards the outside of the ball. A second, much broader fold
@@ -83,15 +90,16 @@ export function pair(body, simple) {
       return bindings.length - 1;
     }
     function surface(theta, row) {
-      const i = clamp(Math.floor(row), 0, rows - 1);
-      return ring(theta, i).lerp(ring(theta, i + 1), row - i);
+      const i = clamp(Math.floor(row), 0, rows - 1), t = row - i, [a, b, c, d] = [-1, 0, 1, 2].map(k => ring(theta, clamp(i + k, 0, rows)));
+      // Round from row to row where the shell has steps between them, or the toe has a bevelled edge.
+      const bow = simple || !i || i > 6 ? 0 : t * (1 - t) / 2, before = b.clone().multiplyScalar(2).sub(a).sub(c), after = c.clone().multiplyScalar(2).sub(b).sub(d);
+      return b.lerp(c, t).addScaledVector(before, bow * (1 - t)).addScaledVector(after, bow * t);
     }
     // Local tangent frame for details measured in metres on the upper.
     function frame([theta, row], lift) {
-      const p = surface(theta, row);
-      const u = surface(theta + .01, row).sub(surface(theta - .01, row)).normalize();
-      const n = u.clone().cross(surface(theta, row + .12).sub(surface(theta, row - .12))).normalize();
-      return { p: p.addScaledVector(n, lift), n, u };
+      const at = tangents(surface, theta, row);
+      at.p.addScaledVector(at.n, lift);
+      return at;
     }
     function panel(sample, across, up, color, lift, flip = false) {
       // Turn the cut edge back to the upper. This also closes the ends
@@ -198,11 +206,15 @@ export function pair(body, simple) {
     // Both adult bases have traces of the opposite ball joint on some
     // toes. Remove them here, before skinBlender normalises the mixture.
     const { skinWeight, skinIndex, position } = attributes;
+    // The heel of a foot gives a little with the shin. A sole is stiff and does not.
+    let ground = Infinity;
+    for (let i = 0; i < position.count; i++) ground = Math.min(ground, position.getY(i));
     for (let i = 0; i < position.count; i++) {
-      const opposite = position.getX(i) > 0 ? '_r' : '_l';
+      const opposite = position.getX(i) > 0 ? '_r' : '_l', shin = smoothstep(position.getY(i) - ground, .015, .045);
       for (let j = 0; j < 4; j++) {
         const joint = body.skeleton.bones[skinIndex.getComponent(i, j)];
         if (joint.name.endsWith(opposite)) skinWeight.setComponent(i, j, 0);
+        else if (shin < 1 && joint.name.startsWith('calf')) skinWeight.setComponent(i, j, shin * skinWeight.getComponent(i, j));
       }
     }
     footwearResponse.stiffen?.(attributes, body.skeleton);
@@ -245,13 +257,13 @@ export function pair(body, simple) {
 export function shell({ last, simple, surface, vertex, strip }, base, { main, lining, shade }, roll) {
   const { rows, dress, court } = last;
   let previous = base;
-  function course(row, color, inset = 0, up = 0) {
+  function course(row, color, inset = 0, up = 0, moves = () => row) {
     const loop = previous.map((_, i) => {
-      const a = tau * i / previous.length, p = surface(a, row);
+      const a = around(i, previous.length), p = surface(a, row);
       p.x -= inset * sin(a);
       p.z -= inset * cos(a);
       p.y += up;
-      return vertex(p, color, [a, row], true, true);
+      return vertex(p, color, [a, moves(a)], true, true);
     });
     strip(previous, loop, true);
     previous = loop;
@@ -259,11 +271,12 @@ export function shell({ last, simple, surface, vertex, strip }, base, { main, li
   for (let j = 0; j <= rows; j++) {
     course(j, main);
     if (simple) continue;
-    const steps = j >= 2 && j < 7 ? 8 : (dress || court) && rows > 10 && j >= 7 && j < 12 ? 4 : 1;
+    const steps = j && j < 7 ? 8 : (dress || court) && rows > 10 && j >= 7 && j < 12 ? 4 : 1;
     for (let i = 1; i < steps; i++) course(j + i / steps, main);
   }
   course(rows, main, roll * .36, .0014);
   course(rows, lining, roll, .0008);
   course(rows, lining, roll + .0005, -.002);
-  course(rows - 1, shade, roll, -.009);
+  // In a shaft the lining's lower edge moves with the leather around it, 9 mm below that row.
+  course(rows - 1, shade, roll, -.009, rows > 10 ? a => rows - 1 - clamp(.009 / (surface(a, rows - 1).y - surface(a, rows - 2).y), 0, 2) : undefined);
 }

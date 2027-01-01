@@ -91,7 +91,7 @@ export function shoulderGirdle(skeleton) {
       toArm: u.clone().invert().multiply(hang), fromArm: hang.clone().invert().multiply(u),
       axis: along.clone().applyQuaternion(u.clone().invert()), restRoll: rollOf(s, hang), restTurn: hang,
       blade: new Quaternion(), half: index.has('upperarm_half_' + s) ? bone('upperarm_half_' + s) : null,
-      elbow: ['lowerarm_half_', 'upperarm_fold_', 'lowerarm_fold_'].filter(name => index.has(name + s)).map(name => bone(name + s)),
+      elbow: ['lowerarm_half_', 'upperarm_fold_', 'lowerarm_fold_', 'lowerarm_twist_00_', 'lowerarm_twist_01_', 'lowerarm_twist_02_'].filter(name => index.has(name + s)).map(name => bone(name + s)),
       rolls: Object.entries(ROLL).filter(([name]) => index.has(name + '_' + s)).map(([name, keep]) => ({ bone: bone(name + '_' + s), keep, reach: REACH[name] })),
     };
   }
@@ -162,7 +162,7 @@ export function shoulderGirdle(skeleton) {
     // raised. A slight turn starts from the shape of an arm that is only raised.
     const authored = smoothstep(Math.abs(girdle.controls[s]?.axial ?? 0), 0, 50);
     const shaft = MathUtils.lerp(smoothstep(overhead, .035, .36), smoothstep(direction.y, .48, .85), authored);
-    for (const fit of shaftFits) fit(s, shaft);
+    for (const fit of shaftFits) fit(s, shaft, direction.y);
     for (const { bone: b, keep, reach } of g.rolls) {
       const share = MathUtils.lerp(keep, reach, overhead);
       b.quaternion.setFromAxisAngle(g.axis, g.sign * (1 - share) * roll);

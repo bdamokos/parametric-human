@@ -19,7 +19,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import build_child as child
-from human import brows, export, eyes, features, frown, hands, lids, lips, mesh, oral, rig, shapes, skin, smile, whole
+from human import brows, export, eyes, features, finer, frown, hands, lids, lips, mesh, oral, rig, shapes, skin, smile, whole
 from human.baby import face, hair, skeleton
 from human.baby.outfits import OUTFITS, SLOTS, BabyTailor, cap
 from human.baby.source import BabySource
@@ -115,7 +115,7 @@ def neck_weights(source, rest, joints, chin):
     return names, w
 
 
-def build(out, *, assets, quality):
+def build(out, *, assets, quality, patches=()):
     child.reset()
     d, measures = survey(MONTHS)
     size = skeleton.measures(d)
@@ -151,6 +151,8 @@ def build(out, *, assets, quality):
     ctx.expression = face.settle(ctx.expression, ctx.rest, heights['chin']*work, source.shrink)
     ctx.oral.jaw = {name: row for name, row in ctx.oral.jaw.items() if name in ctx.expression}
     turns = {name: turn for name, turn in turns.items() if name in ctx.expression}
+    finer.refine(ctx, patches)
+    turns = {name: finer.over(ctx.source, turn) for name, turn in turns.items()}
     hands.joints(source, ctx.rest, joints)
     skeleton.helpers(joints)
     for side in 'lr':
@@ -162,25 +164,29 @@ def build(out, *, assets, quality):
     names = CONTRACT['asset']['materials']
     surface = mesh.material(names['skin'], SKIN, .55)
     white = mesh.material(names['eyes'], (1, 1, 1), .25, vertex_color=True)
-    offsets = {name: delta[source.body] for name, delta in ctx.expression.items()}
-    offsets['swaddled'] = tuck(ctx, joints)[source.body]
-    figure = mesh.create('LOD0_body', ctx.rest[source.body], source.faces)
+    offsets = {name: delta[ctx.source.body] for name, delta in ctx.expression.items()}
+    offsets['swaddled'] = tuck(ctx, joints)[ctx.source.body]
+    figure = mesh.create('LOD0_body', ctx.rest[ctx.source.body], ctx.source.faces)
     figure.data.materials.append(surface)
     appearance = dict(quality=quality, resolution=0, assetIds=[], albedoReference=1)
     if quality != 'low':
-        appearance = skin.apply(source, figure, surface, assets, quality, ctx.lips)
+        appearance = skin.apply(ctx.source, figure, surface, assets, quality, ctx.lips)
         appearance['assetIds'].extend(['bluegreen', *features.asset_ids(ctx)])
         appearance['resolution'] //= 2
         face.lean(bpy.data.images, appearance['resolution'])
-    chart = ctx.lips.plane(len(ctx.rest))[source.body]
+    chart = ctx.lips.plane(len(ctx.rest))[ctx.source.body]
     lips.write(figure, chart)
     if quality != 'low':
         figure.data.uv_layers.active = figure.data.uv_layers['UVMap']
-    rig.skin(figure, *neck_weights(source, ctx.rest, joints, heights['chin']))
+    names, weights = neck_weights(source, ctx.rest, joints, heights['chin'])
+    rig.skin(figure, names, finer.over(ctx.source, weights, True))
     balls = [eyes.build(ctx.eyes, 'LOD0_eyes', 32), eyes.build(ctx.eyes, 'LOD1_eyes', 16)]
     if quality != 'low':
         eyes.texture(balls, ctx.eyes, white, assets)
-    low, low_offsets = mesh.reduce(figure, 'LOD1_body', {**offsets, 'chart': chart}, LIGHT['body'], face.lidded(ctx))
+    light, moves = mesh.plain(figure, ctx.source, {**offsets, 'chart': chart})
+    low, low_offsets = mesh.reduce(light, 'LOD1_body', moves, LIGHT['body'], face.lidded(ctx)[:len(light.data.vertices)])
+    if light is not figure:
+        bpy.data.objects.remove(light, do_unlink=True)
     flat = low_offsets.pop('chart')
     corners = smooth(.09, .05, np.linalg.norm(np.abs(flat)-[.25, 0, 0], axis=1))*smooth(1, 1.03, 4*np.hypot(*flat[:, :2].T))
     mesh.relax(low, {name: low_offsets[name] for name in ctx.expression if 'smile' in name}, corners)
@@ -217,7 +223,7 @@ def build(out, *, assets, quality):
     meta = dict(
         schema=CONTRACT['schema'], kind='baby', family=family, variant='standard', stage='baby', ageMonths=MONTHS,
         appearance=appearance, nativeHeight=round(float(ctx.rest[source.body][:, 2].max()*source.shrink)+skeleton.straightening(body), 5),
-        targets=dict(identity=[], signed=[], expression=list(ctx.expression)), jointOffsets={}, statureOffsets={},
+        targets=dict(identity=[], signed=[], expression=list(ctx.expression), pose=[]), jointOffsets={}, statureOffsets={},
         # A wrap that holds the arms also needs this target of the body at 1.
         outfitTargets=dict(swaddle=dict(swaddled=1)),
         eyes=dict(radius=round(float(ctx.eyes['l'][1])*source.shrink, 7), irisAngle=lids.IRIS,
@@ -228,7 +234,7 @@ def build(out, *, assets, quality):
     with tempfile.TemporaryDirectory(dir=out) as folder:
         path = Path(folder)/name
         export.write(path, [ctx.armature, *ctx.objects], CONTRACT['asset']['userDataKey'], meta,
-                     export.Turns(figure.name, ctx.rest[source.body]*source.shrink, lips.flat(chart), turns))
+                     export.Turns(figure.name, ctx.rest[ctx.source.body]*source.shrink, lips.flat(chart), turns))
         path.replace(out/name)
     print('Built', name, (out/name).stat().st_size//1024, 'KiB,',
           ', '.join(f'{o.name} {mesh.triangles(o)} triangles' for o in ctx.objects), flush=True)
@@ -238,13 +244,14 @@ def main():
     parser = argparse.ArgumentParser(description='Build the dressed infant figure')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--quality', choices=['low', 'standard', 'studio'], default='standard')
+    parser.add_argument('--finer', default='all', help='parts of the face with more points: '+', '.join(finer.YOUNG)+', all or none')
     parser.add_argument('--assets-dir', type=Path, default=os.environ.get('MPFB_ASSETS_DIR'),
                         help='Root of the MakeHuman system assets pack')
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     if args.quality != 'low' and (not args.assets_dir or not (args.assets_dir/'skins').is_dir()):
         parser.error('Pass --assets-dir or set MPFB_ASSETS_DIR to the system assets folder, or use --quality low')
     args.out.mkdir(parents=True, exist_ok=True)
-    build(args.out.resolve(), assets=args.assets_dir, quality=args.quality)
+    build(args.out.resolve(), assets=args.assets_dir, quality=args.quality, patches=finer.chosen(args.finer, finer.YOUNG))
 
 
 if __name__ == '__main__':

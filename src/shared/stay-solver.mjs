@@ -1,5 +1,5 @@
 // Holds the stiff pieces of the clothes in a pose, see `stays.mjs`.
-import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { MathUtils, Matrix4, Quaternion, Triangle, Vector3 } from 'three';
 import { triangleCells } from './closest.mjs';
 import { drafts, stiffGarments } from './stays.mjs';
 
@@ -11,6 +11,8 @@ const beside = .016, give = .0008, most = 8;
 // How far a piece takes the cloth around it along at most. A button in the crease of a
 // lap would pull the coat through itself.
 const along = .012, held = .003;
+// How far a button rises at most over cloth that comes together under it.
+const highest = .012;
 // How much a piece stretches or gathers at most along itself.
 const yielding = .12;
 const kernel = q => q < 1 ? (1 - q * q) ** 2 : 0;
@@ -177,6 +179,35 @@ function sewnTo(p, own, reach, garment, shell, bands) {
   }
 }
 
+// The cloth or the band beneath a button and round it: the corners of a triangle and how much of each,
+// how high it lies in the coat as it hangs, and how far the rim is on that side.
+function groundOf(place, own, { all, stayOf }, shell, bands, rest, [across, up, out]) {
+  const spot = new Vector3(), share = new Vector3(), at = i => new Vector3().fromArray(rest, 3 * i);
+  const points = own.map(at), middle = points.reduce((sum, p) => sum.addScaledVector(p, 1 / own.length), new Vector3()), rim = Math.max(...points.map(p => p.distanceTo(middle))), around = [];
+  const wide = new Set(shell.look(place, 2.2 * rim).map(({ i }) => i));
+  const soft = new Set([-1, ...bands.map(({ n }) => n)]);
+  for (let k = 0; k < all.length; k += 3) {
+    const ids = [all[k], all[k + 1], all[k + 2]];
+    if (at(ids[0]).distanceTo(middle) < 4 * rim && ids.every(i => soft.has(stayOf[i])) && ids.some(i => wide.has(shell.beneath(i)))) around.push({ ids, face: new Triangle(...ids.map(at)) });
+  }
+  const under = p => {
+    let least = Infinity, best;
+    for (const { ids, face } of around) {
+      const d = face.closestPointToPoint(p, spot).distanceTo(p);
+      if (d < least && face.getBarycoord(spot, share)) { least = d; best = { ids, shares: share.toArray(), high: spot.clone().sub(middle).dot(out) }; }
+    }
+    return best;
+  };
+  const list = [under(middle)];
+  for (let n = 0; n < 8; n++) {
+    const way = across.clone().multiplyScalar(Math.cos(n * Math.PI / 4)).addScaledVector(up, Math.sin(n * Math.PI / 4));
+    const [edge, ...beyond] = [1, 1.35, 1.7].map(far => under(middle.clone().addScaledVector(way, far * rim)));
+    // Cloth that slides in under the rim lies no higher there than what was under it.
+    list.push(edge, ...beyond.map(spot => ({ ...spot, high: edge.high })));
+  }
+  return { rim, middle: middle.toArray(), list };
+}
+
 // Everything about one stay that no pose changes. A node holds, for each stitch of the
 // shell around it, what that adds to the middle of the node and to the best linear
 // map from the pattern to the pose.
@@ -198,8 +229,9 @@ function nodesOf(stay, own, garment, shell, bands) {
     next = own[far];
   }
   const starts = [0], ids = [], maps = [], mean = [], frames = [], a = new Vector3(), b = new Vector3(), c = new Vector3();
+  let ground = null;
   for (const p of centres) {
-    const cloth = rigid && sewnTo(p, own, reach, garment, shell, bands) || shell.look(p, rigid ? reach : 1.2 * reach), total = cloth.reduce((sum, { w }) => sum + w, 0), X = [0, 0, 0], N = [0, 0, 0];
+    const band = rigid && sewnTo(p, own, reach, garment, shell, bands), cloth = band || shell.look(p, rigid ? reach : 1.2 * reach), total = cloth.reduce((sum, { w }) => sum + w, 0), X = [0, 0, 0], N = [0, 0, 0];
     for (const s of cloth) {
       s.w /= total;
       for (let k = 0; k < 3; k++) { X[k] += s.w * rest[3 * s.i + k]; N[k] += s.w * normals[3 * s.i + k]; }
@@ -227,8 +259,9 @@ function nodesOf(stay, own, garment, shell, bands) {
     a.set(Math.abs(c.y) < .8 ? 0 : 1, Math.abs(c.y) < .8 ? 1 : 0, 0).addScaledVector(c, -(Math.abs(c.y) < .8 ? c.y : c.x)).normalize();
     b.crossVectors(c, a);
     frames.push(...a.toArray(), ...b.toArray(), ...c.toArray());
+    if (rigid && !band) ground = groundOf(p, own, garment, shell, bands, rest, [a, b, c]);
   }
-  return { own, centres, reach, rigid, asHung: stay.asHung, starts: Uint32Array.from(starts), ids: Uint32Array.from(ids), maps: Float64Array.from(maps), mean: Float64Array.from(mean), frames: Float64Array.from(frames) };
+  return { own, centres, reach, rigid, ground, asHung: stay.asHung, starts: Uint32Array.from(starts), ids: Uint32Array.from(ids), maps: Float64Array.from(maps), mean: Float64Array.from(mean), frames: Float64Array.from(frames) };
 }
 
 // The turn and the shift that bring a rigid piece closest to where it hangs.
@@ -322,8 +355,8 @@ function stiffen(garment, cut, drafted, { read, blend }) {
   if (!stays.length) return null;
   // Only these stitches are posed, and of them only those that moved go back.
   const active = new Uint8Array(count), moving = new Uint8Array(count);
-  for (const { ids, moved } of stays) {
-    for (const i of ids) active[i] = 1;
+  for (const { ids, ground, moved } of stays) {
+    for (const i of [...ids, ...ground?.list.flatMap(({ ids }) => ids) ?? []]) active[i] = 1;
     for (const i of moved.ids) active[i] = moving[i] = 1;
   }
   const lists = meshes.map((_, m) => Uint32Array.from({ length: starts[m + 1] - starts[m] }, (_, i) => i).filter(i => active[starts[m] + i]));
@@ -336,7 +369,7 @@ function stiffen(garment, cut, drafted, { read, blend }) {
 
   // How the shell around each node lies: where its middle is, and the map of the
   // pattern to it. What stands up from the cloth keeps its height.
-  function settle({ starts: from, ids, maps, mean, frames, rigid }) {
+  function settle({ starts: from, ids, maps, mean, frames, rigid, ground }) {
     for (let n = 0; n < from.length - 1; n++) {
       let x = 0, y = 0, z = 0;
       const f = m.fill(0);
@@ -370,6 +403,23 @@ function stiffen(garment, cut, drafted, { read, blend }) {
       frame[t + 10] = y - frame[t + 1] * X - frame[t + 4] * Y - frame[t + 7] * Z;
       frame[t + 11] = z - frame[t + 2] * X - frame[t + 5] * Y - frame[t + 8] * Z;
       ways[3 * n] = p; ways[3 * n + 1] = q; ways[3 * n + 2] = r;
+      // In the crease of a lap the cloth beside a button stands higher than the mean of it
+      // and comes closer. The button lies on that, and does not sink in.
+      if (ground) {
+        const { rim, middle, list } = ground, heart = [0, 1, 2].map(k => frame[t + k] * middle[0] + frame[t + 3 + k] * middle[1] + frame[t + 6 + k] * middle[2] + frame[t + 9 + k]);
+        let rise = 0;
+        for (const { ids: [a, b, c], shares: [A, B, C], high } of list) {
+          let over = 0, far = 0;
+          for (let k = 0; k < 3; k++) {
+            const d = A * points[3 * a + k] + B * points[3 * b + k] + C * points[3 * c + k] - heart[k];
+            over += out[k] * d; far += d * d;
+          }
+          far = Math.sqrt(Math.max(0, far - over * over));
+          rise = Math.max(rise, (over - high) * (1 - MathUtils.smoothstep(far, rim, 1.25 * rim)));
+        }
+        rise = highest * Math.tanh(rise / highest);
+        for (let k = 0; k < 3; k++) frame[t + 9 + k] += rise * out[k];
+      }
       lift[n] = 0;
     }
   }

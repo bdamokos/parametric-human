@@ -13,17 +13,17 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from human import lids
-from human.crossings import crossings, join, parts
+from human.crossings import crossings, join, length, parts
 CONTRACT = json.loads((HERE.parent/'contract.json').read_text())
 ASSET, RIG = CONTRACT['asset'], CONTRACT['skeleton']
 # Sharpest allowed bend of the neutral chest, in 1/m.
 CHEST_CURVATURE = 45
-# How many pairs of triangles may pass through each other, in the neutral body and
-# at the end of any one shape. Only what nobody sees is allowed.
+# How long the lines may be along which skin passes through skin, in millimetres, in the
+# neutral body and at the end of any one shape. Only what nobody sees is allowed.
 CROSSINGS = {
-    'skin': (0, 2),  # the thin end of a man brings two triangles inside the tip of each little finger together
-    'eyes': (0, 200),  # the closed lids press on each other, by less than a millimetre
-    'mouth': (30, 380),  # the lining lies folded behind the closed lips, and lips press on each other
+    'skin': (0, 1),  # the thin end of a man brings two triangles inside the tip of each little finger together
+    'eyes': (0, 150),  # the edges of closed lids lie up to 2 mm in each other behind the upper one, from corner to corner
+    'mouth': (30, 270),  # the lining lies folded behind the closed lips, and lips press on each other
 }
 # The light mouth is made of separate pieces: crowns stand in the gums, and the
 # tongue rests on both. No piece may cross itself.
@@ -95,26 +95,27 @@ def zones(points, meta):
 
 
 def check_crossings(obj, meta):
-    """No skin passes through other skin, apart from what CROSSINGS allows."""
+    """No skin passes through other skin, apart from what CROSSINGS allows.
+    A shape for a pose belongs on bent joints and is left out here."""
     obj.data.calc_loop_triangles()
     triangles = np.array([tri.vertices[:] for tri in obj.data.loop_triangles])
     rest = positions(obj.data.vertices)
     same, most = join(rest), {}
     pieces = obj.name == 'LOD1_mouth'
     zone, piece = zones(rest[triangles].mean(axis=1), meta), parts(same[triangles])
-    ends = [(None, 0)]+[(key.name, end) for key in obj.data.shape_keys.key_blocks[1:] for end in ((1, -1) if key.name in meta['targets']['signed'] else (1,))]
+    ends = [(None, 0)]+[(key.name, end) for key in obj.data.shape_keys.key_blocks[1:] if key.name not in meta['targets']['pose'] for end in ((1, -1) if key.name in meta['targets']['signed'] else (1,))]
     for name, end in ends:
         moved = rest if name is None else rest+end*(positions(obj.data.shape_keys.key_blocks[name].data)-rest)
         pairs = crossings(moved, triangles, same)
         if pieces:
             check((piece[pairs[:, 0]] != piece[pairs[:, 1]]).all(), f'A piece of {obj.name} crosses itself at {name} {end}')
-            found = {'pieces': (len(pairs), PIECES)}
+            found = {'pieces': (len(pairs), PIECES, 'pairs')}
         else:
-            found = {part: (int((zone[pairs[:, 0]] == part).sum()), limits[name is not None]) for part, limits in CROSSINGS.items()}
-        for part, (count, limit) in found.items():
-            check(count <= limit, f'{count} pairs of triangles cross on {obj.name}, {part}, at {name or "rest"} {end}')
-            most[part] = max(most.get(part, 0), count)
-    return ', '.join(f'{part} {count}' for part, count in most.items())
+            found = {part: (length(moved, triangles, pairs[zone[pairs[:, 0]] == part])*1000, limits[name is not None], 'mm') for part, limits in CROSSINGS.items()}
+        for part, (size, limit, unit) in found.items():
+            check(size <= limit, f'{obj.name} crosses itself, {part} {size:.1f} {unit}, at {name or "rest"} {end}')
+            most[part] = max(most.get(part, (0,)), (size, unit))
+    return ', '.join(f'{part} {size:.1f} {unit}' for part, (size, unit) in most.items())
 
 
 def check_appearance(meta, armature):
@@ -172,12 +173,14 @@ def verify(path):
     family = CONTRACT['families'][meta['family']]
     check(meta['stage'] == family['stage'], 'Wrong stage')
     check(names == family['identity']+CONTRACT['targets']['expression'], 'Targets differ from the contract')
+    pose = meta['targets']['pose']
+    check(pose == CONTRACT['targets']['pose'], 'The shapes for poses are missing. blender/shoulder/raised.mjs adds them')
     size = meta['nativeHeight']/1.745
     report = []
     for level in ASSET['lods']:
         body = bpy.data.objects[f'LOD{level}_body']
         keys = body.data.shape_keys.key_blocks
-        check([k.name for k in keys][1:] == names, 'Unexpected shape keys on '+body.name)
+        check([k.name for k in keys][1:] == names+pose, 'Unexpected shape keys on '+body.name)
         rest = positions(body.data.vertices)
         check(np.isfinite(rest).all(), 'Non-finite vertex')
         check(abs(np.ptp(rest[:, 2])-meta['nativeHeight']) < .006*size, 'Wrong stature')

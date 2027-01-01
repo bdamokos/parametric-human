@@ -9,7 +9,6 @@ import { incomplete } from '../shared/pose-grid.mjs';
 import { clothedBody, seatBottom } from '../shared/seat-contact.mjs';
 import { createRandom, mixSeed } from '../shared/random.mjs';
 import { keyOf } from '../shared/seeded.mjs';
-import { toesUnder } from '../shared/sole-profile.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
@@ -169,7 +168,7 @@ function lowerBody(skeleton, rig, plan, motion) {
       for (const side of sides) {
         const leg = rig[side];
         const hip = leg.offset.clone().applyQuaternion(orientation).add(center);
-        const { ahead, lift, pitch } = motion[side], toeBend = pitch < 0 ? toesUnder(-pitch) : 0;
+        const { ahead, lift, pitch } = motion[side], toeBend = pitch < 0 ? leg.toes(-pitch) : 0;
         const ankle = ankles[side].clone().addScaledVector(forward, .12 * L * ahead).addScaledVector(Y, L * lift);
         if (pitch && leg.sole) {
           const support = leg.sole(pitch, toeBend);
@@ -321,6 +320,9 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt = 
   return { position, contact: null, gap: null, release };
 }
 
+// Whether hands feel for the clothes: not while folds are missing, nor for `legs` alone.
+const feels = skeleton => !incomplete() && !drapes.get(skeleton)?.legs;
+
 // The figure at one moment, up to its hands on the clothes as they lie then.
 function moment(skeleton, rig, plan, t, { felt, note } = {}) {
   const motion = timing(plan, t), body = lowerBody(skeleton, rig, plan, motion);
@@ -334,9 +336,9 @@ function moment(skeleton, rig, plan, t, { felt, note } = {}) {
   }
   const level = drapes.get(skeleton)?.lay(), hands = {};
   // Whoever looks for missing folds comes again once the lap has them.
-  const laid = !incomplete();
+  const laid = feels(skeleton);
   let surface;
-  const clothes = () => surface ??= clothedBody(skeleton, level);
+  const clothes = () => surface ??= drapes.get(skeleton)?.feel?.() ?? clothedBody(skeleton, level);
   for (const side of sides) hands[side] = laid ? supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt: felt?.[side], note: note?.[side] })
     : { position: at(rig[side].hand.b), contact: null, gap: null };
   return { motion, body, hands, laid };
@@ -370,7 +372,7 @@ export function evaluateSitToStandPose(skeleton, plan, seconds) {
   if (on) seen = feel(near);
   else {
     const before = Math.floor(now), four = [before - 1, before, before + 1, before + 2].map(k => Math.min(Math.max(k, 0), count));
-    for (const k of four) if (!notes[k] && !incomplete()) feel(k);
+    for (const k of four) if (!notes[k] && feels(skeleton)) feel(k);
     const moments = four.map(k => notes[k]);
     seen = moment(skeleton, rig, plan, time / plan.duration, moments.every(Boolean)
       ? { felt: Object.fromEntries(sides.map(side => [side, between(moments, side, now - before)])) } : {});

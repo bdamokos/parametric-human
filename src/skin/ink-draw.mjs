@@ -2,6 +2,8 @@
 //
 // A cell holds the light that comes back from the ink, already multiplied by
 // the cover, and the cover. Row 0 lies at the bottom.
+import { createRandom } from '../shared/random.mjs';
+
 const { abs, ceil, floor, hypot, max, min, PI, round, sqrt } = Math;
 const CELL = .1, MOST = 8e5; // millimetres to a cell, and the most cells of one drawing
 const clamp = x => max(0, min(1, x));
@@ -102,13 +104,7 @@ let even;
 function evenDots() {
   if (even) return even;
   const n = round(DENSEST * TILE * TILE), x = new Float32Array(n), y = new Float32Array(n);
-  let state = 20260 >>> 0;
-  const next = () => {
-    state = state + 0x6d2b79f5 | 0;
-    let t = Math.imul(state ^ state >>> 15, 1 | state);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
+  const next = createRandom(20260);
   for (let i = 0; i < n; i++) {
     let best = -1;
     for (let k = 0; k < 28; k++) {

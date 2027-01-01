@@ -7,8 +7,8 @@ import { MathUtils, Matrix4, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { poseShading } from './cloth-shading.mjs';
 import { bellies } from './grown.mjs';
-import { finish, incomplete } from './pose-grid.mjs';
-import { apart, coatSide, lapDrawn, lapShapes, lapShare, lapTaut, lapTucked, limbs, seatedCloth } from './seated.mjs';
+import { finish, incomplete, made } from './pose-grid.mjs';
+import { apart, coatSide, fleshCuts, lapDrawn, lapShapes, lapShare, lapTaut, lapTucked, limbs, seatedCloth } from './seated.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
 const pitch = .019, cell = .022;
@@ -119,8 +119,9 @@ function skinInto(bones, { starts, links, shares }, v, x, y, z, out, at) {
 
 const skinMatrix = new Float64Array(12);
 function posePoints(mesh, ids, bones, out, at, pattern, count = ids.length) {
-  const { position: { array }, skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes;
-  const m = skinMatrix, p = pattern ?? array;
+  const { attributes } = mesh.geometry, { skinIndex: { array: joints }, skinWeight: { array: weights } } = attributes;
+  // Who reads the positions of a mesh has its clothes laid first, which only those that are posed need.
+  const m = skinMatrix, p = pattern ?? attributes.position.array;
   for (let n = 0; n < count; n++, at += 3) {
     const i = ids[n], x = p[3 * i], y = p[3 * i + 1], z = p[3 * i + 2];
     blendInto(m, bones, joints, weights, i);
@@ -590,7 +591,7 @@ function limbsOf({ parts, points }, cut, { bones }) {
   function* pose(joints, raise, flex, lean) {
     const out = new Float64Array(points.length);
     for (const { mesh, ids, at } of parts) {
-      const shape = lapShapes.get(mesh)?.(raise, flex, joints, lean) ?? cut.get(mesh);
+      const shape = (yield* made(lapShapes.get(mesh)?.(raise, flex, joints, lean))) ?? cut.get(mesh);
       yield;
       posePoints(mesh, ids, joints, out, at, shape);
       yield;
@@ -1095,7 +1096,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
     bent = smoothstep(lifted, -.80, -.25);
     let moved = false;
     for (const part of under.parts) {
-      const { mesh, ids, at, heights, carry } = part, pattern = isSkin(mesh) ? cut.get(mesh) : mesh.geometry.attributes.position.array, count = countAbove(heights, height);
+      const { mesh, ids, at, heights, carry } = part, pattern = isSkin(mesh) ? fleshCuts.get(mesh) ?? cut.get(mesh) : mesh.geometry.attributes.position.array, count = countAbove(heights, height);
       const lain = part.lain ??= new Float32Array(3 * ids.length), known = part.turn === palette.turn ? part.known : 0;
       for (let v = 0, q = 0; v < count; v++, q += 3) {
         const i = 3 * ids[v], x = pattern[i], y = pattern[i + 1], z = pattern[i + 2];
@@ -1113,7 +1114,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
     under.field.build(box, countAbove(under.lows, height), moved);
     yield;
     if (standing) {
-      for (const { mesh, ids, at } of standing.parts) posePoints(mesh, ids, matrices, standing.points, at, cut.get(mesh));
+      for (const { mesh, ids, at } of standing.parts) posePoints(mesh, ids, matrices, standing.points, at, fleshCuts.get(mesh) ?? cut.get(mesh));
       standing.field.build(box, standing.lows.length);
       yield;
     }
@@ -1679,6 +1680,24 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
     });
     return smoothstep(Math.min(left, right), 112, 128);
   }
+  // A thigh that is turned out over an upright shin goes beside a belly and carries
+  // nothing of it. The hem hangs there as over a trunk that bends forward.
+  const across = new Vector3(), forward = new Vector3();
+  function astride() {
+    if (!belly) return 0;
+    across.setFromMatrixColumn(setMatrix(joint, matrices, 12 * carriers[0]), 0).setY(0).normalize();
+    forward.set(-across.z, 0, across.x);
+    let least = 1, raised = 0;
+    for (const k of [1, 3]) {
+      thigh.setFromMatrixColumn(setMatrix(joint, matrices, 12 * carriers[k]), 1).normalize();
+      if (thigh.y > .7) continue;
+      shin.setFromMatrixColumn(setMatrix(joint, matrices, 12 * carriers[k + 1]), 1).normalize();
+      const out = MathUtils.radToDeg(Math.atan2((k === 1 ? -1 : 1) * thigh.dot(across), -thigh.dot(forward)));
+      least = Math.min(least, smoothstep(out, 18, 30) * smoothstep(shin.y, .6, .8));
+      raised = 1;
+    }
+    return raised * least * Math.min(1, 2 * belly);
+  }
   return Object.assign(() => {
     let active = false, held = false, laid = false, saved, met, settled, bare, hung, light, lit = false;
     return {
@@ -1690,7 +1709,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
         laid = true;
         palette.read();
         mount(matrices);
-        const taut = skirt ? 0 : drawn(), under = skirt ? 0 : slouch();
+        const taut = skirt ? 0 : Math.max(drawn(), astride()), under = skirt ? 0 : slouch();
         const room = tuck && 1 - squats(), folds = tuck && .85 * smoothstep(taut, .5, 1);
         for (const [m, { mesh, ids }] of parts.entries()) {
           yield;
@@ -1817,6 +1836,8 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
     * settling(level, moving, part = null) {
       if (settled[level]) return;
       settled[level] = true;
+      // Skirts and tails that are nets lie by themselves.
+      if (this.netted) return;
       const key = level + (part ? '-parted' + (part.key ?? '') : '');
       yield* casting(level);
       const skirt = skirtOn(level);

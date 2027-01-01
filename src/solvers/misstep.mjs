@@ -9,7 +9,6 @@ import { handModel } from '../shared/hand-model.mjs';
 import { trolleyCase } from '../shared/luggage.mjs';
 import { draw } from '../shared/seeded.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
-import { toesUnder } from '../shared/sole-profile.mjs';
 import { other, sign } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
 import { solveHandChain } from './hand-ik.mjs';
@@ -122,7 +121,7 @@ function ankleOver(leg, pitch, toeBend) {
 // A foot on its ball, with the heel lowered by `share` of its height. The ball stays put.
 function heelLowered(leg, foot, share) {
   if (!(share > 0 && foot.pitch < 0)) return foot;
-  const pitch = foot.pitch * (1 - share), toeBend = toesUnder(-pitch);
+  const pitch = foot.pitch * (1 - share), toeBend = leg.toes(-pitch);
   const from = ankleOver(leg, foot.pitch, foot.toeBend), to = ankleOver(leg, pitch, toeBend);
   const shift = new Vector3(0, to.height - from.height, to.forward - from.forward).applyQuaternion(face(foot.yaw));
   return { ...foot, pitch, toeBend, ankle: foot.ankle.clone().add(shift) };
@@ -1360,7 +1359,7 @@ export function evaluateMisstep(figureOrSkeleton, plan, t, { pose, ...others } =
 
     const liftAboveBase = Math.max(0, df.dy);
     const toeBend = pitch < 0
-      ? bf.toeBend + (toesUnder(-pitch) * (1 - rise(liftAboveBase, 0.01, 0.045)) - bf.toeBend) * clamp(react.weight, 0, 1)
+      ? bf.toeBend + (leg.toes(-pitch) * (1 - rise(liftAboveBase, 0.01, 0.045)) - bf.toeBend) * clamp(react.weight, 0, 1)
       : bf.toeBend * (1 - clamp(react.weight, 0, 1));
 
     const minAnkleY = plan.surfaceY + soleHeight(leg, pitch, toeBend);
