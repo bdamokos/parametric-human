@@ -4,7 +4,7 @@
 
 | Page | With gzip | Imports |
 | --- | ---: | --- |
-| Everything for one adult | 1,040 KB | `parametric-human` |
+| Everything for one adult | 1,041 KB | `parametric-human` |
 | [An assembler of your own](#an-assembler-of-your-own), without features or clothes | 137 KB | `parametric-human/core` |
 | [A baked crowd](crowd.md), with people drawn from a country | 37 KB | `parametric-human/crowd/play`, `parametric-human/population/adults` |
 

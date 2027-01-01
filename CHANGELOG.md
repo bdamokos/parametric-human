@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (1 January 2027)
 
 Everyday life:
 
