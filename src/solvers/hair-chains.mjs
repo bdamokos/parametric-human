@@ -870,8 +870,18 @@ export function createChainSolver(chains, {
       advance(1, true);
     }
     prev.set(pos);
+    // In bed, on until it lies as a breathing body keeps it. Otherwise a lock
+    // would still creep out from under the neck afterwards.
+    if (bed) {
+      quiet = 2.4;
+      for (let k = Math.round(.4 * steps); k > 0; k--) {
+        if (k % 8 === 0) nearby(h * 8);
+        leeway.fill(0);
+        advance(1);
+      }
+      prev.set(pos);
+    }
     if (seconds > 0 && surface) settledScale = solver.scale;
-    if (bed) quiet = 2.4;
     report();
   }
 

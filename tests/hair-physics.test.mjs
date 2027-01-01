@@ -422,7 +422,7 @@ const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_ba
 // Hair crept up to sixteen centimetres over the pillow within a second and a half of
 // breathing, one lock slid off the shoulder each time somebody lay down, and the
 // locks ran from where they landed to all sides like a comb.
-for (const [file, hair, side] of [['female_base.glb', 'long_layers'], ['male_base.glb', 'long', true]]) {
+for (const [file, hair, side] of [['female_base.glb', 'curly_bob'], ['female_base.glb', 'long_layers'], ['male_base.glb', 'long', true]]) {
   test(`${hair} on a pillow stays where it lies while somebody breathes${side ? ', and its locks run on together' : ''}`, { skip: !files.includes(file) }, async () => {
     const human = assembleHuman(await loadHuman(join(folder, file)), { hair, level: 'live', wardrobe: ['basic_top', 'jeans'] });
     const night = planLying(human, { way: 'supine', seed: 3, surface: .5 }), breathe = t => { human.setPose(night.evaluate(1 + t).pose); human.root.updateMatrixWorld(true); };
