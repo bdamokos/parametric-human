@@ -12,7 +12,7 @@ import { MathUtils, Vector3 } from 'three';
 import { assembleHuman } from '../src/index.mjs';
 import { loadHuman } from '../src/node/index.mjs';
 import { drafts } from '../src/wardrobe/pants-fit.mjs';
-import { calledUp, carry, courseAt, courses, net, turnOf, unit } from '../src/wardrobe/lap-folds.mjs';
+import { calledUp, carry, courseAt, courses, guess, net, turnOf, unit, unpacked, zero } from '../src/wardrobe/lap-folds.mjs';
 import { enableSeatedFolds } from '../src/wardrobe/seated-folds.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -107,10 +107,11 @@ for (let i = 0; i < n; i++) {
 }
 const bytes = Int8Array.from(sum, (v, k) => clamp(Math.round(v / (weight[Math.floor(k / 3)] || 1) / unit), -127, 127));
 if (lapOnly) {
-  const stored = new Int8Array(Uint8Array.from(atob((await import('../src/wardrobe/lap-folds-data.mjs')).default), c => c.charCodeAt(0)).buffer);
+  const stored = unpacked((await import('../src/wardrobe/lap-folds-data.mjs')).default);
   // The folds of the hip and of the knee take over from each other below this course.
   const low = net.rise + Math.floor(net.thigh * (cap - .19 - fork) / (cap - fork)) - 1;
   for (let k = 0; k < bytes.length; k++) bytes[k] = Math.round(lerp(bytes[k], stored[k], smoothstep(Math.floor(k / 3 / net.round) % courses, low - 8, low)));
 }
 console.log(family, 'largest', (1e3 * most).toFixed(1), 'mm, clipped', bytes.filter(v => Math.abs(v) === 127).length);
-await writeFile(new URL('../src/wardrobe/lap-folds-data.mjs', import.meta.url), `// Made by scripts/bake-lap-folds.mjs from the ${family} base. Our own data, CC0.\nexport default '${Buffer.from(bytes.buffer).toString('base64')}';\n`);
+const letters = String.fromCharCode(...Array.from(bytes, (v, k) => v - guess(bytes, k) + zero)).replace(/[\\'\x00-\x1f\x7f-\x9f]/g, c => '\\x' + c.charCodeAt(0).toString(16).padStart(2, '0'));
+await writeFile(new URL('../src/wardrobe/lap-folds-data.mjs', import.meta.url), `// Made by scripts/bake-lap-folds.mjs from the ${family} base. Our own data, CC0.\nexport default '${letters}';\n`);
