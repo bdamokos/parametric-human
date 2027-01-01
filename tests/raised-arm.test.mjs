@@ -148,6 +148,37 @@ test('a garment of a page needs no normals to follow a raised arm', needs, async
   figure.dispose();
 });
 
+test('a garment of a page on one level follows a raised arm beside one on both', needs, async () => {
+  // Fails if the share of a level is never worked out, because what is already there was fitted to the other
+  // level: bare skin then comes out through the second garment by up to 27 mm.
+  const source = await base('female'), moves = first => {
+    const figure = assembleHuman(source, { level: 'live' }), body = figure.lod[1].find(mesh => mesh.material.name === 'Human_skin');
+    if (first) bindGarment(figure, cutOn(body, .004), new MeshBasicMaterial());
+    const worn = bindGarment(figure, cutOn(body, .004), new MeshBasicMaterial(), { lod: 1 });
+    figure.setPose(arms(150));
+    figure.dispose();
+    return worn.geometry.morphAttributes.position[worn.morphTargetDictionary.raised_l].array;
+  };
+  const alone = moves(false), off = moves(true).reduce((most, v, k) => Math.max(most, Math.abs(v - alone[k])), 0);
+  assert.ok(off < 1e-4, `${(1000 * off).toFixed(1)} mm from where it goes on its own`);
+});
+
+test('trousers of the library do not change how a jacket of a page follows a raised arm', needs, async () => {
+  // Fails if the skin that is bare above the trousers counts after a page has covered it: the whole move
+  // of the shoulder then pushes a long sleeve into the neck.
+  const peak = async wardrobe => {
+    const figure = assembleHuman(await base('female'), { family: 'female', level: 'live', wardrobe }), body = figure.lod[1].find(mesh => mesh.material.name === 'Human_skin');
+    const jacket = bindGarment(figure, cutOn(body, .01), new MeshBasicMaterial(), { lod: 1 });
+    hideCovered(body, () => true);
+    figure.setPose(arms(150));
+    const { array } = jacket.geometry.morphAttributes.position[jacket.morphTargetDictionary.raised_l];
+    figure.dispose();
+    return array.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
+  };
+  const [bare, dressed] = [await peak([]), await peak(['trousers'])];
+  assert.ok(Math.abs(bare - dressed) < .002, `${(1000 * bare).toFixed()} mm without trousers, ${(1000 * dressed).toFixed()} mm with them`);
+});
+
 test('a shirt of a page stays inside the coat over it on a raised arm', needs, async () => {
   // Fails if each garment goes along with the shoulder by what skin is bare when it is put on: a page that leaves
   // out the skin under a shirt and then adds a coat has the shirt come out through it.

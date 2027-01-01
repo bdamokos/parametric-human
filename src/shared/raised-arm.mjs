@@ -27,27 +27,30 @@ export function raiseArms({ skeleton }, meshes, later = () => []) {
   });
 }
 
-/** Garments that a page binds to the finished figure follow the skin of their level too, from the first raised arm on. */
-export function raisedGuests(figure, skins, dressed) {
+/** Garments that a page binds to the finished figure follow the skin of their level too, from the first raised arm on. `shares` has the `openness` of each level whose shoulders the library has dressed, and null for the others. */
+export function raisedGuests(figure, skins, shares) {
   const fitted = new WeakMap();
   // What lies over each other goes along by one share, whatever skin the page leaves out in between.
-  const open = skins.map((skin, level) => dressed[level] ? openness(skin) : null);
+  const open = shares.slice();
   function fit(mesh, level) {
     const skin = skins[level];
     const geometry = guestGeometry(mesh), flat = !geometry.attributes.normal;
     if (flat) geometry.computeVertexNormals();
     // The arms may be up already, and the page may use targets of its own. Both are off while
     // the garment is fitted: each target belongs to the resting shape.
-    const held = [skin, mesh].map(({ morphTargetInfluences: now = [] }) => [now, now.slice()]), { morphTargetDictionary: names } = skin;
-    for (const name of Object.values(RAISED)) skin.morphTargetInfluences[names[name]] = 0;
+    const held = [...skins, mesh].map(({ morphTargetInfluences: now = [] }) => [now, now.slice()]);
+    for (const { morphTargetDictionary: names, morphTargetInfluences: now } of skins) for (const name of Object.values(RAISED)) now[names[name]] = 0;
     mesh.morphTargetInfluences?.fill(0);
-    if (!dressed[level] && !figure.lod[level].some(other => fitted.has(other))) open[level] = openness(skin);
-    try { finish(raiseClothes(skin, [mesh], undefined, open[level])); } finally {
+    try {
+      // The first garment on a level sets the share there, also where it was fitted to the other level.
+      figure.lod.forEach((meshes, l) => { if (shares[l] === null && meshes.includes(mesh) && !meshes.some(other => fitted.has(other))) open[l] = openness(skins[l]); });
+      finish(raiseClothes(skin, [mesh], undefined, open[level]));
+    } finally {
       for (const [now, was] of held) was.forEach((share, m) => { now[m] = share; });
-    }
-    if (flat) {
-      geometry.deleteAttribute('normal');
-      delete geometry.morphAttributes.normal;
+      if (flat) {
+        geometry.deleteAttribute('normal');
+        delete geometry.morphAttributes.normal;
+      }
     }
     fitted.set(mesh, mesh.geometry);
   }
@@ -75,8 +78,8 @@ const HANG = .45, BARE = [.015, .045];
 // overhead its hem lies against the head, where the wide mean would push it in.
 const DOWN = [.10, .15];
 
-// How far the bare skin of the arm moves beside the clothes, from 0 to 1.
-function openness(skin) {
+/** How far the bare skin of the arm moves beside the clothes, from 0 to 1. */
+export function openness(skin) {
   const { geometry, morphTargetDictionary: names, skeleton: { bones, boneInverses } } = skin, points = fittedPositions(skin), move = plain(geometry.morphAttributes.position[names[RAISED.l]]), { beneath } = geometry.userData;
   const { x } = new Vector3().setFromMatrixPosition(boneInverses[bones.findIndex(bone => bone.name === 'upperarm_l')].clone().invert());
   let bare = 0;
