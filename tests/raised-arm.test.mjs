@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Bone, BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, PlaneGeometry, Skeleton, SkinnedMesh, Triangle, Uint16BufferAttribute, Vector3 } from 'three';
-import { assembleHuman, bindGarment, fittedPositions, transferSkin } from 'parametric-human';
+import { assembleHuman, bindGarment, fittedPositions, hideCovered, transferSkin } from 'parametric-human';
 import { bakeClip, rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { RAISED, raiseClothes, raisedShare } from '../src/shared/raised-arm.mjs';
@@ -75,6 +75,15 @@ for (const family of ['female', 'male']) test('cloth goes with the skin round a 
   off.dispose();
 });
 
+// How much of a surface lies outside of one that was cut on it, in cm². In the folds of the armpit there is always some.
+function outside(inner, outer, faces) {
+  const under = new Triangle(), over = new Triangle(), middle = new Vector3(), v = new Vector3(), n = new Vector3();
+  return faces.reduce((sum, face) => {
+    face.forEach((i, c) => [[inner, under], [outer, over]].forEach(([from, to]) => from.getVertexPosition(i, to['abc'[c]])));
+    return over.getNormal(n).dot(over.getMidpoint(v).sub(under.getMidpoint(middle))) < 0 ? sum + 1e4 * under.getArea() : sum;
+  }, 0);
+}
+
 for (const family of ['female', 'male']) test('a garment that a page binds follows a raised arm, ' + family, needs, async () => {
   // Fails if only the clothes of the library know the shape: the shoulder then comes out through a suit
   // that somebody made, by up to 34 mm. Or if one geometry on two people is changed for both, or if the
@@ -88,15 +97,10 @@ for (const family of ['female', 'male']) test('a garment that a page binds follo
   };
   const spare = suit(.003), cuts = [.003, .006, .010].map(suit), sewn = cuts.map(cut => cut.attributes.position.array.slice()), bind = (to, cut) => bindGarment(to, cut, new MeshBasicMaterial(), { lod: 1 });
   const worn = cuts.map(cut => bind(figure, cut)), still = bind(other, cuts[0]);
-  const moves = [raised_l, raised_r].map(m => body.geometry.morphAttributes.position[m]), v = new Vector3(), n = new Vector3(), { array } = body.geometry.index;
+  const moves = [raised_l, raised_r].map(m => body.geometry.morphAttributes.position[m]), v = new Vector3(), { array } = body.geometry.index;
   const near = Array.from({ length: array.length / 3 }, (_, k) => [...array.subarray(3 * k, 3 * k + 3)]).filter(face => face.some(i => moves.some(move => v.fromBufferAttribute(move, i).length() > 1e-5)));
   assert.ok(near.length > 500, near.length + ' faces round the shoulders');
-  // Skin that lies outside the cloth that was cut on it, in cm². In the folds of the armpit there is always some.
-  const under = new Triangle(), over = new Triangle(), middle = new Vector3();
-  const through = mesh => near.reduce((sum, face) => {
-    face.forEach((i, c) => [[body, under], [mesh, over]].forEach(([from, to]) => from.getVertexPosition(i, to['abc'[c]])));
-    return over.getNormal(n).dot(over.getMidpoint(v).sub(under.getMidpoint(middle))) < 0 ? sum + 1e4 * under.getArea() : sum;
-  }, 0);
+  const through = mesh => outside(body, mesh, near);
   const bent = { joints: { ...arms(170, 8).joints, knee_l: { flex: 110 }, knee_r: { flex: 110 } } };
   for (const pose of [arms(120), arms(170), bent]) {
     figure.setPose(pose);
@@ -121,9 +125,9 @@ for (const family of ['female', 'male']) test('a garment that a page binds follo
   other.dispose();
 });
 
-// What somebody might cut on the coarse skin of a figure, 5 mm off it.
-const cutOn = body => {
-  const { normal } = body.geometry.attributes, cut = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(fittedPositions(body).map((v, k) => v + .005 * normal.array[k]), 3)).setIndex(body.geometry.index);
+// What somebody might cut on the coarse skin of a figure, `gap` metres off it.
+const cutOn = (body, gap = .005) => {
+  const { normal } = body.geometry.attributes, cut = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(fittedPositions(body).map((v, k) => v + gap * normal.array[k]), 3)).setIndex(body.geometry.index);
   cut.computeVertexNormals();
   return transferSkin(cut, body);
 };
@@ -144,13 +148,35 @@ test('a garment of a page needs no normals to follow a raised arm', needs, async
   figure.dispose();
 });
 
+test('a shirt of a page stays inside the coat over it on a raised arm', needs, async () => {
+  // Fails if each garment goes along with the shoulder by what skin is bare when it is put on: a page that leaves
+  // out the skin under a shirt and then adds a coat has the shirt come out through it.
+  const figure = assembleHuman(await base('female'), { level: 'live' }), body = figure.lod[1].find(mesh => mesh.material.name === 'Human_skin'), put = gap => bindGarment(figure, cutOn(body, gap), new MeshBasicMaterial(), { lod: 1 });
+  const shirt = put(.004);
+  figure.setPose(arms(150));
+  const coated = cutOn(body, .01), restore = hideCovered(body, () => true), coat = bindGarment(figure, coated, new MeshBasicMaterial(), { lod: 1 });
+  figure.setPose(arms(150));
+  const { array } = shirt.geometry.index, all = Array.from({ length: array.length / 3 }, (_, k) => [...array.subarray(3 * k, 3 * k + 3)]);
+  figure.root.updateMatrixWorld(true);
+  const through = outside(shirt, coat, all);
+  assert.ok(through < 120, `${through.toFixed()} cm² of the shirt come out through the coat`);
+  restore();
+  figure.dispose();
+});
+
 test('a garment of a page keeps its own targets on a raised arm', needs, async () => {
   // Fails if targets that hold whole shapes, as three.js has them unless told otherwise, are read as moves
   // once the shape of the arm joins them: the garment then stands twice as high as its wearer.
   const figure = assembleHuman(await base('female'), { level: 'live' }), body = figure.lod[1].find(mesh => mesh.material.name === 'Human_skin'), cut = cutOn(body);
   const { position, normal } = cut.attributes, puffed = position.array.map((v, k) => v + .02 * normal.array[k]);
   cut.morphAttributes = { position: [new Float32BufferAttribute(puffed, 3)], normal: [normal.clone()] };
-  const worn = bindGarment(figure, cut, new MeshBasicMaterial(), { lod: 1 }), here = new Vector3(), there = new Vector3();
+  const plain = bindGarment(figure, cutOn(body), new MeshBasicMaterial(), { lod: 1 }), worn = bindGarment(figure, cut, new MeshBasicMaterial(), { lod: 1 }), here = new Vector3(), there = new Vector3();
+  // Nor does the shape of the arm depend on what the page shows when the arm first goes up.
+  worn.morphTargetInfluences[0] = 1;
+  figure.setPose(arms(150));
+  assert.equal(worn.morphTargetInfluences[0], 1);
+  const [puffy, slack] = [worn, plain].map(({ geometry, morphTargetDictionary }) => geometry.morphAttributes.position[morphTargetDictionary.raised_l].array);
+  assert.ok(puffy.every((v, k) => Math.abs(v - slack[k]) < 1e-5), 'fitted on the puff');
   for (const pose of [arms(150), {}]) {
     figure.setPose(pose);
     for (let i = 0; i < position.count; i += 7) {

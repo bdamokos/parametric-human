@@ -28,15 +28,23 @@ export function raiseArms({ skeleton }, meshes, later = () => []) {
 }
 
 /** Garments that a page binds to the finished figure follow the skin of their level too, from the first raised arm on. */
-export function raisedGuests(figure, skins) {
+export function raisedGuests(figure, skins, dressed) {
   const fitted = new WeakMap();
-  function fit(mesh, skin) {
+  // What lies over each other goes along by one share, whatever skin the page leaves out in between.
+  const open = skins.map((skin, level) => dressed[level] ? openness(skin) : null);
+  function fit(mesh, level) {
+    const skin = skins[level];
     const geometry = guestGeometry(mesh), flat = !geometry.attributes.normal;
     if (flat) geometry.computeVertexNormals();
-    // The arms may be up already. The targets belong to the resting pose.
-    const { morphTargetDictionary: names, morphTargetInfluences: now } = skin, held = now.slice();
-    for (const name of Object.values(RAISED)) now[names[name]] = 0;
-    try { finish(raiseClothes(skin, [mesh])); } finally { held.forEach((share, m) => { now[m] = share; }); }
+    // The arms may be up already, and the page may use targets of its own. Both are off while
+    // the garment is fitted: each target belongs to the resting shape.
+    const held = [skin, mesh].map(({ morphTargetInfluences: now = [] }) => [now, now.slice()]), { morphTargetDictionary: names } = skin;
+    for (const name of Object.values(RAISED)) skin.morphTargetInfluences[names[name]] = 0;
+    mesh.morphTargetInfluences?.fill(0);
+    if (!dressed[level] && !figure.lod[level].some(other => fitted.has(other))) open[level] = openness(skin);
+    try { finish(raiseClothes(skin, [mesh], undefined, open[level])); } finally {
+      for (const [now, was] of held) was.forEach((share, m) => { now[m] = share; });
+    }
     if (flat) {
       geometry.deleteAttribute('normal');
       delete geometry.morphAttributes.normal;
@@ -47,7 +55,7 @@ export function raisedGuests(figure, skins) {
     const found = new Set();
     figure.lod.forEach((meshes, level) => {
       for (const mesh of meshes) if (guests.has(mesh) && mesh.skeleton === figure.skeleton && !found.has(mesh)) {
-        if (share && fitted.get(mesh) !== mesh.geometry) fit(mesh, skins[level]);
+        if (share && fitted.get(mesh) !== mesh.geometry) fit(mesh, level);
         if (fitted.has(mesh) && follows(mesh)) found.add(mesh);
       }
     });
@@ -67,8 +75,17 @@ const HANG = .45, BARE = [.015, .045];
 // overhead its hem lies against the head, where the wide mean would push it in.
 const DOWN = [.10, .15];
 
-/** Hand the targets of the skin on to the clothes over it, in the resting pose. */
-export function* raiseClothes(skin, clothes, own) {
+// How far the bare skin of the arm moves beside the clothes, from 0 to 1.
+function openness(skin) {
+  const { geometry, morphTargetDictionary: names, skeleton: { bones, boneInverses } } = skin, points = fittedPositions(skin), move = plain(geometry.morphAttributes.position[names[RAISED.l]]), { beneath } = geometry.userData;
+  const { x } = new Vector3().setFromMatrixPosition(boneInverses[bones.findIndex(bone => bone.name === 'upperarm_l')].clone().invert());
+  let bare = 0;
+  for (const i of new Set(plain(geometry.index))) if (points[3 * i] > x && !beneath?.[i]) bare = max(bare, hypot(...move.subarray(3 * i, 3 * i + 3)));
+  return smoothstep(bare, ...BARE);
+}
+
+/** Hand the targets of the skin on to the clothes over it, in the resting pose. `open` is the `openness` of the skin. */
+export function* raiseClothes(skin, clothes, own, open = openness(skin)) {
   const { geometry, morphTargetDictionary: names } = skin, points = fittedPositions(skin);
   const targets = Object.values(RAISED).map(name => plain(geometry.morphAttributes.position[names[name]]));
   const normal = plain(geometry.attributes.normal), tilts = Object.values(RAISED).map(name => plain(geometry.morphAttributes.normal[names[name]]));
@@ -85,16 +102,11 @@ export function* raiseClothes(skin, clothes, own) {
     if (!cells.has(cell)) cells.set(cell, []);
     cells.get(cell).push(k);
   }
-  const here = new Vector3(), part = new Vector3(), off = new Vector3(), before = new Vector3(), after = new Vector3(), turn = new Quaternion();
+  const here = new Vector3(), part = new Vector3(), off = new Vector3(), before = new Vector3(), after = new Vector3(), turn = new Quaternion(), [left, right] = targets, mean = new Float64Array(6);
   const { bones, boneInverses } = skin.skeleton, limb = bones.map(bone => /^(upperarm|lowerarm|hand)/.test(bone.name));
   const [joint, arm] = ['upperarm_l', 'lowerarm_l'].map(name => new Vector3().setFromMatrixPosition(boneInverses[bones.findIndex(bone => bone.name === name)].clone().invert()));
   arm.sub(joint).normalize();
-  const { beneath } = geometry.userData;
-  // The points of the skin that move a stitch, and how much.
-  const mix = new Uint32Array(points.length / 3 + 3), by = new Float64Array(mix.length);
-  let bare = 0;
-  for (const i of new Set(plain(geometry.index))) if (points[3 * i] > joint.x && !beneath?.[i]) bare = max(bare, hypot(...targets[0].subarray(3 * i, 3 * i + 3)));
-  const open = smoothstep(bare, ...BARE), along = MathUtils.lerp(HANG, 1, open);
+  const along = MathUtils.lerp(HANG, 1, open);
   for (const mesh of clothes) {
     const { skinIndex, skinWeight } = mesh.geometry.attributes, at = fittedPositions(mesh), moved = targets.map(() => new Float32Array(at.length)), shares = new Float32Array(at.length / 3).fill(along);
     let any = false;
@@ -109,25 +121,28 @@ export function* raiseClothes(skin, clothes, own) {
       // What is worn on the skin itself stays on it.
       if (mesh.userData.soft) shares[k / 3] = MathUtils.lerp(1, along, loose);
       hit.triangle.getBarycoord(hit.point, part);
-      let sum = 0, count = 3;
-      hit.ids.forEach((i, c) => { mix[c] = 3 * i; by[c] = (1 - loose) * part.getComponent(c); });
+      const mix = hit.ids.map((i, c) => [3 * i, (1 - loose) * part.getComponent(c)]);
       if (loose) {
-        const X = at[k], Y = at[k + 1], Z = at[k + 2], x = floor(X / CELL), y = floor(Y / CELL), z = floor(Z / CELL), wide = Math.ceil(reach / CELL), far = reach * reach * 1.000001;
-        for (let u = x - wide; u <= x + wide; u++) for (let v = y - wide; v <= y + wide; v++) for (let w = z - wide; w <= z + wide; w++) {
+        const px = at[k], py = at[k + 1], pz = at[k + 2], [x, y, z] = [px, py, pz].map(v => floor((v - reach) / CELL)), [tox, toy, toz] = [px, py, pz].map(v => floor((v + reach) / CELL));
+        let sum = 0;
+        mean.fill(0);
+        for (let u = x; u <= tox; u++) for (let v = y; v <= toy; v++) for (let w = z; w <= toz; w++) {
           const cell = cells.get(key(u, v, w));
-          if (cell) for (let n = 0; n < cell.length; n++) {
-            const j = cell[n], a = points[j] - X, b = points[j + 1] - Y, c = points[j + 2] - Z;
-            // Most are too far off. Only the others need their distance.
-            if (a * a + b * b + c * c > far) continue;
-            const share = max(0, 1 - hypot(a, b, c) / reach) ** 2;
-            if (share) { mix[count] = j; by[count++] = share; sum += share; }
+          if (cell) for (const j of cell) {
+            const a = points[j] - px, b = points[j + 1] - py, c = points[j + 2] - pz, far = a * a + b * b + c * c;
+            if (far >= reach * reach) continue;
+            const share = (1 - Math.sqrt(far) / reach) ** 2;
+            sum += share;
+            for (let c = 0; c < 3; c++) {
+              mean[c] += share * left[j + c];
+              mean[c + 3] += share * right[j + c];
+            }
           }
         }
-        for (let n = 3; n < count; n++) by[n] = loose * by[n] / sum;
+        if (sum) for (let m = 0; m < 6; m++) if (mean[m]) { moved[floor(m / 3)][k + m % 3] = loose * mean[m] / sum; any = true; }
       }
-      targets.forEach((target, t) => {
-        const move = moved[t];
-        for (let n = 0; n < count; n++) for (let j = mix[n], c = 0; c < 3; c++) if (target[j + c]) { move[k + c] += by[n] * target[j + c]; any = true; }
+      targets.forEach((by, t) => {
+        for (const [j, share] of mix) for (let c = 0; c < 3; c++) if (by[j + c]) { moved[t][k + c] += share * by[j + c]; any = true; }
         if (loose === 1 || !hit.ids.some(i => tilts[t][3 * i] || tilts[t][3 * i + 1] || tilts[t][3 * i + 2])) return;
         before.set(0, 0, 0);
         after.set(0, 0, 0);
