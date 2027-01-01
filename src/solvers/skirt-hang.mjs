@@ -75,6 +75,8 @@ export function skirtHang(fit, cloth, legs) {
       // Toes and a heel that come up into the skirt take the hem along. Under it they go free.
       const up = (p, from, to) => smoothstep(p.y - belt + length, from, to);
       const near = smoothstep(end, 1.4, 2), on = near * min(span(f, toe), up(toe, -.15, 0)), back = near * up(heel, -.1, .1);
+      // Well up in the skirt the toes meet the pleats, which reach further in.
+      const deep = up(toe, .1, .3);
       for (const { t: at, r, ahead, heel: behind } of spheres) {
         const t = at <= 1 ? at * min(1, end) : at <= 2 ? 1 + (at - 1) * max(0, end - 1) : min(2, end) + (at - 2) * (behind ? back : on);
         const i = t > 2 ? 2 : t > 1 ? 1 : 0, u = t - i;
@@ -82,7 +84,7 @@ export function skirtHang(fit, cloth, legs) {
         X[n] = lerp(p.x, q.x, u);
         Y[n] = lerp(p.y, q.y, u) + ahead * (q.z - p.z) / long;
         Z[n] = lerp(p.z, q.z, u) - ahead * (q.y - p.y) / long - hip.z;
-        R[n++] = r + .007 + (at === 1 ? .02 * bent : 0);
+        R[n++] = r + .007 + (at === 1 ? .02 * bent : at > 2 && !behind ? .035 * deep : 0);
       }
     }
   }

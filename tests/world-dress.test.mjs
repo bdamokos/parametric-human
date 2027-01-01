@@ -272,14 +272,19 @@ test('the end of a sari lies on the skirt in a stride', on, async () => {
   }
 });
 
+// Somebody who was pushed over gets up again.
+function gettingUp({ skeleton }) {
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 9 }, seed: 3 });
+  let fall;
+  try { planBalanceRecovery({ skeleton, route, events: [{ type: 'push', at: 2.3, force: { x: 0, z: -900 } }] }); } catch (error) { ({ fall } = error); }
+  return planGetUp({ skeleton, from: planFall({ skeleton, fall }) });
+}
+
 // One raised thigh passed for a seat, on which the end lay flat in the air, and on all fours
 // it went on through the floor.
 test('the end of a sari hangs down behind somebody who gets up from the floor', on, async () => {
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { wardrobe: ['sari'] }), motion = createGarmentMotion(human), { skeleton } = human, box = new Box3();
-  const end = human.lod[0].find(m => m.userData.sewn && m.material.name === 'Garment_sleeves'), route = planFootsteps({ skeleton, targetPos: { x: 0, z: 9 }, seed: 3 });
-  let fall;
-  try { planBalanceRecovery({ skeleton, route, events: [{ type: 'push', at: 2.3, force: { x: 0, z: -900 } }] }); } catch (error) { ({ fall } = error); }
-  const up = planGetUp({ skeleton, from: planFall({ skeleton, fall }) });
+  const end = human.lod[0].find(m => m.userData.sewn && m.material.name === 'Garment_sleeves'), up = gettingUp(human);
   for (const time of ['fours', 'step', 'kneel']) {
     evaluateGetUp(skeleton, up, up.times[time]);
     motion.settle();
@@ -289,6 +294,35 @@ test('the end of a sari hangs down behind somebody who gets up from the floor', 
   }
   motion.dispose();
   human.dispose();
+});
+
+// Cloth that lay on a lap went with the shins alone, so that whole feet stuck out of the
+// back of the skirt on all fours, and out of its front on one knee.
+test('feet do not come through a sari or a kimono that somebody gets up from the floor in', on, async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb')), ray = new Raycaster(), p = new Vector3();
+  for (const id of ['sari', 'kimono']) {
+    const human = assembleHuman(base, { wardrobe: [id] }), motion = createGarmentMotion(human), { skeleton } = human, up = gettingUp(human);
+    const skin = human.lod[0].find(m => m.material.name === 'Human_skin'), skirt = human.lod[0].find(m => m.material.name === 'Garment_bottom'), { skinIndex, skinWeight } = skin.geometry.attributes;
+    const feet = [...new Set(skin.geometry.index.array)].map(i => [i, skeleton.bones[skinIndex.getX(i)]]).filter(([i, bone]) => /^(foot|ball)_/.test(bone.name) && skinWeight.getX(i) > .5).filter((_, n) => !(n % 60));
+    assert.ok(feet.length > 100, 'bare feet');
+    for (const [time, later] of [['fours', .2], ['step', .2], ['kneel', 0]]) {
+      evaluateGetUp(skeleton, up, up.times[time] + later);
+      motion.settle();
+      human.root.updateMatrixWorld(true);
+      skirt.geometry.boundingSphere = skirt.boundingSphere = null;
+      // On the way from the bone to the skin there is no cloth.
+      const out = feet.filter(([i, bone]) => {
+        bone.getWorldPosition(ray.ray.origin);
+        skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld);
+        ray.far = p.distanceTo(ray.ray.origin) - .005;
+        ray.ray.direction.subVectors(p, ray.ray.origin).normalize();
+        return ray.far > 0 && ray.intersectObject(skirt, false).length;
+      }).length;
+      assert.ok(out < .05 * feet.length, `${id}, ${time}: ${out} of ${feet.length} points of the feet are outside the skirt`);
+    }
+    motion.dispose();
+    human.dispose();
+  }
 });
 
 // The end that hangs goes through the back of a chair. Tucked in, none of it may be there.
