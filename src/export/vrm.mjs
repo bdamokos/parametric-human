@@ -79,6 +79,15 @@ export function writeVRM(rig, { meta, expressions = {}, extend, clips, ...option
       const hand = follows.replace('lowerarm', 'hand');
       if (turn && index.has(name) && index.has(hand)) (gltf.nodes[index.get(name)].extensions ??= {}).VRMC_node_constraint = { specVersion: '1.0', constraint: { roll: { source: index.get(hand), rollAxis: 'Y', weight: turn } } };
     }
+    // The joint in a wrist takes half of the hand's bend and all of its turn, and a node holds
+    // one constraint. So it hangs on a node that takes the other half of the turn.
+    for (const name of ['hand_half_l', 'hand_half_r']) {
+      const i = index.get(name), hand = index.get(name.replace('_half', ''));
+      if (i === undefined || hand === undefined) continue;
+      const node = gltf.nodes[i], { children } = gltf.nodes[rig.joints[i].parent], { translation } = node;
+      children[children.indexOf(i)] = gltf.nodes.push({ name: name.replace('half', 'half_turn'), translation, children: [i], extensions: { VRMC_node_constraint: { specVersion: '1.0', constraint: { roll: { source: hand, rollAxis: 'Y', weight: .5 } } } } }) - 1;
+      delete node.translation;
+    }
     const express = (weights, extra) => {
       const morphTargetBinds = where.morphNodes.flatMap(({ node, names }) => names.flatMap((name, k) => (weights[name] ? [{ node, index: k, weight: weights[name] }] : [])));
       return { ...(morphTargetBinds.length && { morphTargetBinds }), isBinary: false, overrideBlink: 'none', overrideLookAt: 'none', overrideMouth: 'none', ...extra };
