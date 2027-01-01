@@ -15,21 +15,24 @@ const middle = (human, name) => at(human, name + '_l').lerp(at(human, name + '_r
 const human = assembleHuman(syntheticHuman());
 const plans = Array.from({ length: 24 }, (_, seed) => planSitting(human, { seed, hands: 'thighs' }));
 
-test('crossing the knees warns once for skirts and dresses without seated folds', t => {
+// Over trousers and under a top nobody heard that the clothes lay as on two legs side by side.
+test('crossing the legs without seated folds warns once for each dressed figure', t => {
   const warn = t.mock.method(console, 'warn', () => {});
   const base = syntheticHuman();
-  const sit = wardrobe => {
-    const human = assembleHuman(base, { level: 'crowd', wardrobe });
-    try { planSitting(human, { seat: .45, legs: 'knee_over_knee', cross: 'left' }); }
+  const calls = (wardrobe, ways = [{ legs: 'knee_over_knee', cross: 'left' }]) => {
+    const human = assembleHuman(base, { level: 'crowd', wardrobe }), before = warn.mock.callCount();
+    try { for (const way of ways) planSitting(human, { seat: .45, ...way }); }
     finally { human.dispose(); }
+    return warn.mock.callCount() - before;
   };
 
-  sit(['breton', 'chinos', 'court_sneaker']);
-  assert.equal(warn.mock.callCount(), 0);
-  sit(['breton', 'pencil_skirt']);
-  sit(['shirt_dress']);
-  assert.equal(warn.mock.callCount(), 1);
-  assert.match(warn.mock.calls[0].arguments[0], /enableSeatedFolds\(\).*parametric-human\/wardrobe\/seated-folds/);
+  const twice = [{ legs: 'knee_over_knee', cross: 'left' }, { legs: 'knee_over_knee', cross: 'right' }];
+  assert.equal(calls(['breton', 'chinos', 'court_sneaker'], twice), 1);
+  assert.equal(calls(['breton', 'chinos'], [{ legs: 'ankle_over_knee' }]), 1);
+  for (const wardrobe of [['breton', 'pencil_skirt'], ['shirt_dress']]) assert.equal(calls(wardrobe), 1, wardrobe.join());
+  assert.equal(calls(['breton', 'chinos'], [{ legs: 'ankles' }]), 0);
+  assert.equal(calls(['court_sneaker']), 0);
+  for (const { arguments: [text] } of warn.mock.calls) assert.match(text, /enableSeatedFolds\(\).*parametric-human\/wardrobe\/seated-folds/);
 });
 
 test('everybody sits in a way of their own, with no two hands alike', () => {
