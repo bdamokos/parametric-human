@@ -52,10 +52,15 @@ export function kernelWork(module) {
   const kept = new Map(), most = 3 << 25, sizeOf = own => own?.e.memory.buffer.byteLength ?? 0;
   let full = 0, rest;
   function drop(key) { full -= sizeOf(kept.get(key)); kept.delete(key); }
-  function keep(key, make) {
+  // Work that pauses takes it out and gives it back at its end. Meanwhile whoever else asks gets
+  // one of their own, and what is never given back is simply gone.
+  function take(key, make) {
     const own = kept.get(key) ?? make();
     drop(key);
-    if (!own) return null;
+    return own;
+  }
+  function give(key, own) {
+    drop(key);
     kept.set(key, own); full += sizeOf(own);
     for (const old of kept.keys()) if (full > most && old !== key) drop(old);
     clearTimeout(rest);
@@ -63,8 +68,13 @@ export function kernelWork(module) {
     rest.unref?.();
     return own;
   }
+  // For work that is done before anything else can ask.
+  function keep(key, make) {
+    const own = take(key, make);
+    return own ? give(key, own) : null;
+  }
 
-  return { room, arena, lined, keep,
+  return { room, arena, lined, keep, take, give,
     // Cloth on a lap, all of it. `steps` are numbers of lap-solver.mjs.
     lap({ ring, pattern, free, skin, own, slide, lead, wefts, cols, close, ends, links: { band, limits } }, { tubes, bent, limbs, places, raise, flex, gravity: [x, y, z], weight = 1, ahead: [a, b, c], seat, begin, whole }, { rate, bends, falls, smooths, finish }) {
       const count = pattern.length, size = count / 3, slots = size + wefts.length / 2, { up, ahead, height, edge, wide, round, floor, hips } = seat ?? { up: [], ahead: [] };

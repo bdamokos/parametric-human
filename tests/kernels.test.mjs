@@ -11,6 +11,7 @@ import { faster } from '../src/shared/crew.mjs';
 import { bikeMotion } from '../src/solvers/bike-cloth.mjs';
 import { planBikeMount } from '../src/solvers/bike-mount.mjs';
 import { planBikeRide } from '../src/solvers/bike-ride.mjs';
+import { tangled, unfold } from '../src/wardrobe/shoulder-shell.mjs';
 import { createClothOver, prepareClothOver } from '../src/solvers/cloth-over.mjs';
 import { planSitting } from '../src/solvers/index.mjs';
 import { clothDigest, digest } from './support/cloth-digest.mjs';
@@ -45,6 +46,18 @@ const shapesOf = ([, , wardrobe, act], model) => {
   return kept;
 };
 // Nothing that is loaded comes in before the first pause, so these are all in JavaScript.
+// Two pleated turns of one sheet, 24 stitches to a side.
+const side = 24, flat = Float64Array.from({ length: 3 * side * side }, (_, k) => [k / 3 % side | 0, k / 3 / side | 0, 0][k % 3] * .01), sheet = { faces: [], beside: [], twins: new Map() };
+for (let n = 0; n < side * side; n++) {
+  const i = n % side, j = n / side | 0;
+  sheet.twins.set(n, [n]);
+  sheet.beside.push([i && n - 1, i < side - 1 && n + 1, j && n - side, j < side - 1 && n + side].filter(m => m !== false && (m || n === 1 || n === side)));
+  if (i < side - 1 && j < side - 1) sheet.faces.push(n, n + 1, n + side, n + 1, n + side + 1, n + side);
+}
+const all = Float64Array.from({ length: side * side }, () => 1), up = flat.map((_, k) => +(k % 3 === 2)), finish = run => { let step; do step = run.next(); while (!step.done); return step.value; };
+const pleat = middle => flat.map((v, k) => { const x = flat[k - k % 3] - middle, deep = Math.exp(-((x / .025) ** 2)); return v + [-2.2 * x * deep, 0, .03 * deep * Math.sin(40 * flat[k - k % 3 + 1])][k % 3]; });
+const turn = middle => { const place = pleat(middle); return { place, run: unfold(place, flat, finish(tangled(place, sheet.faces)), sheet, all, up, .001) }; };
+const smoothed = [.08, .15].map(middle => { const { place, run } = turn(middle); finish(run); return place; });
 const plain = cases.map((one, n) => shapesOf(one, models[n])), strict = clothDigest(), early = faster();
 // The loops arrive while these are under way: one in steps on the page, one with its cloth in workers.
 const rider = () => {
@@ -75,6 +88,24 @@ test('compiled loops give every garment the same shape as JavaScript, to the las
     const other = plain[n][i][1][k][1], at = array.findIndex((v, j) => !Object.is(v, other[j]));
     assert.equal(at, -1, `${one[0]} ${step}: ${name} differs at ${at}`);
   })));
+});
+
+test('two turns of one sleeve that are smoothed side by side keep apart', async () => {
+  for (let n = 0; !faster() && n < 500; n++) await wait(20);
+  assert.ok(faster(), 'the compiled loops did not load');
+  smoothed.forEach((place, n) => assert.ok(place.some((v, k) => Math.abs(v - pleat([.08, .15][n])[k]) > .001), 'nothing was smoothed'));
+  const same = (place, n, how) => assert.deepEqual(place, smoothed[n], how);
+  // One breaks off in the middle, which leaves nothing behind for the next.
+  const left = turn(.15);
+  for (let n = 0; n < 5; n++) assert.ok(!left.run.next().done);
+  left.run.return();
+  const [a, b] = [turn(.08), turn(.15)];
+  for (let done = 0; done < 2;) done = a.run.next().done + b.run.next().done;
+  same(a.place, 0, 'in turns'); same(b.place, 1, 'in turns');
+  const c = turn(.08), d = turn(.15);
+  for (let n = 0; n < 5; n++) assert.ok(!c.run.next().done);
+  finish(d.run); finish(c.run);
+  same(c.place, 0, 'around another'); same(d.place, 1, 'within another');
 });
 
 test('the compiled loops belong to their sources', () => {

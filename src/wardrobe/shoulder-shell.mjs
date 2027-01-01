@@ -664,7 +664,7 @@ export function shoulderWork(kernels) {
   function* unfold(place, own, crossed, { faces, beside, twins }, free, lit, thick) {
     const far = [];
     let loose = new Float64Array(beside.length), next = new Float64Array(place.length);
-    //| const given = place, fast = kernels.keep(beside, () => kernels.arena([...kernels.lined(beside), Uint32Array.from(twins.keys()), ...kernels.lined([...twins.values()]), loose, Float64Array.from(free), next, next, next, next, loose]));
+    //| const given = place, fast = kernels.take(beside, () => kernels.arena([...kernels.lined(beside), Uint32Array.from(twins.keys()), ...kernels.lined([...twins.values()]), loose, Float64Array.from(free), next, next, next, next, loose]));
     //| const [BesideAt, Beside, First, TwinsAt, Twins, Loose, Free, Lit, From, Next, Drawn, Last] = fast?.spots ?? [];
     //| if (fast) {
     //|   loose = fast.arrays[5].fill(0); next = fast.arrays[9]; place = fast.arrays[10];
@@ -682,7 +682,10 @@ export function shoulderWork(kernels) {
       return loosen(yield* tangled(next, far));
     };
     let folded = loosen(crossed);
-    if (!(yield* pressed(.8)) && !folded) return;
+    if (!(yield* pressed(.8)) && !folded) {
+      //| if (fast) kernels.give(beside, fast);
+      return;
+    }
     const from = place.slice();
     //| fast?.arrays[8].set(from);
     // Thin cloth that crosses beside this turn gets one round more. Further ones would
@@ -713,7 +716,7 @@ export function shoulderWork(kernels) {
       folded = loosen(yield* tangled(place, faces));
       yield;
     }
-    //| if (fast) given.set(place);
+    //| if (fast) { given.set(place); kernels.give(beside, fast); }
   }
   // One turn of the arm in one go, with the joints at each step of the way.
   function solve({ sheet, frames, rise }) {
