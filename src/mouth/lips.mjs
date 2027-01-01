@@ -139,7 +139,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps, rounded
   }
   yield;
   // Lips that round come forward in the middle and keep their height. The jaw alone moves the chin.
-  const spare = rounded && deltas.get('expr_lip_pucker')?.map((move, i) => {
+  const spare = false && deltas.get('expr_lip_pucker')?.map((move, i) => {
     const v = (i / 3) | 0, off = chart.d[v], [side, corner, rise] = SPARE;
     return move * smooth(58, 40, off) * [side, max(smooth(7, 20, off), corner * smooth(.4, .95, abs(chart.across[v]))), rise][i % 3];
   });
@@ -153,7 +153,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps, rounded
   mesh.geometry.setAttribute(ATTRIBUTES.lips, new BufferAttribute(distance, 1));
   const slack = yield* measureSlack(chart, rest, deltas, wall);
   const level = {
-    mesh, chart, rounded, spare, rest, deltas, swing, place, top, flesh, n, base: position.array.slice(),
+    mesh, chart, rounded: false, finer: rounded, spare, rest, deltas, swing, place, top, flesh, n, base: position.array.slice(),
     points: new Float64Array(3 * n), shift: new Float64Array(3 * n), smiling: smileOf(chart), slack, smiled: new Float64Array(3 * n), profile: new Float64Array(3 * 2 * COLUMNS * K),
     fit: null, hidden: new Float64Array(COLUMNS), open: new Float64Array(COLUMNS), x: new Float64Array(COLUMNS), height: new Float64Array(COLUMNS),
   };
@@ -339,7 +339,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   // higher it is, the wider: 12 mm at 3 mm and 15 mm at 5 mm (Bonneau et al. 2009).
   // A lip that bites draws close to the upper one on both sides of the front teeth. With finer lips
   // only the edges of the two in the middle show. Those beside them would look like chips.
-  const pursed = min(1, 1.6 * pucker + (weights.expr_lip_funnel ?? 0)), { rounded } = level;
+  const pursed = min(1, 1.6 * pucker + (weights.expr_lip_funnel ?? 0)), { rounded, finer } = level;
   const close = new Array(COLUMNS);
   const parted = max(0, gapAt(level, middle) + level.fit[middle]);
   // For oo and w the lips part about as far on every face, for an open o a little further than the jaw takes them.
@@ -360,14 +360,14 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     // The rows of teeth hold the lips together at the sides of the ellipse.
     if (!maps.spaced) left = max(left, pursed * (1 - min(1, tuck)) * (1 - min(1, seal)) * min(tall * oval(j), left + 1.8));
     const round = maps.spaced ? smooth(reach - .22, reach + .12, beside(j)) : left > 0 ? max(0, 1 - tall * oval(j) / left) : 0;
-    const together = max(pursed * round, min(1, tuck) * (rounded ? .9 * smooth(.2, .5, beside(j)) : .5 * smooth(.4, .8, beside(j))));
+    const together = max(pursed * round, min(1, tuck) * (finer ? .9 * smooth(.2, .5, beside(j)) : .5 * smooth(.4, .8, beside(j))));
     left = max(left - WEB * together, left * (1 - together));
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     // Beside the corners a child's lips are too short to hide the line between them.
     if (maps.spaced) close[j] += 1.2 * loose * smooth(.75, .85, beside(j)) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
     // While the lower lip slides under the teeth, the gap in front of them jumps. The upper lip waits for it.
-    if (rounded && tuck) close[j] = min(close[j], 1 + 8 * smooth(.4, .2, tuck) + .5 * smooth(.3, .6, beside(j)));
+    if (finer && tuck) close[j] = min(close[j], 1 + 8 * smooth(.4, .2, tuck) + .5 * smooth(.3, .6, beside(j)));
   }
   // The upper lip arches over a round opening, or its edge would stay a straight line.
   const arch = pursed * (1 - tuck) * min(1.6, .35 * max(...open));
