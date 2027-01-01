@@ -58,5 +58,9 @@ test('two figures plan at the same time, and one that stops stands as before', {
 
   const habits = ['hair_tuck', 'earbud_out'].map(habit => ({ habit })), wait = () => new Promise(setImmediate), atOnce = two.map((human, i) => planHabit(human, habits[i]));
   (await Promise.all(two.map((human, i) => prepareHabit(human, habits[i], { budget: 1e-6, wait })))).forEach((plan, i) => same(plan, atOnce[i], habits[i].habit));
-  two.forEach(human => human.dispose());
+  // Nobody waits for the plan of a figure that is gone.
+  let more = 0;
+  await assert.rejects(prepareHabit(human, { habit: 'bag_adjust' }, { budget: 1e-6, wait() { if (++more === 50) human.dispose(); } }), /disposed/);
+  assert.ok(more < 60, `planned on for ${more} turns`);
+  two[0].dispose();
 });

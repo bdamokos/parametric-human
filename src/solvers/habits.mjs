@@ -3,7 +3,7 @@
 // ear. A plan measures the figure once. After that it is a pure function of time.
 import { adultsOnly } from '../shared/grown.mjs';
 import { finish, made, poseInSteps } from '../shared/pose-grid.mjs';
-import { inTurn } from '../shared/spare-time.mjs';
+import { inTurn, lasting } from '../shared/spare-time.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { createTouch } from './touch.mjs';
 import { wearAll } from './habit-carry.mjs';
@@ -55,7 +55,7 @@ export const planHabit = (human, options, more) => finish(planning(human, option
  * sight until this resolves to the plan. Rejects with the reason of `signal` when
  * that is aborted, and the figure stands as before.
  */
-export const prepareHabit = (human, options, { budget, signal, wait, ...more } = {}) => inTurn(planning(human, options, more), { budget, signal, wait });
+export const prepareHabit = (human, options, { budget, signal, wait, ...more } = {}) => inTurn(lasting(human, planning(human, options, more)), { budget, signal, wait });
 
 function* planning(human, options, { pose, ...others } = {}) {
   checkObjectOptions(others, ['pose']);
@@ -78,7 +78,7 @@ function* planning(human, options, { pose, ...others } = {}) {
     done = true;
     return { habit, show(t) { wearAll(human); plan.ready?.(t); human.setPose(plan.pose(t)); plan.carry?.(t); }, ...plan };
   } finally {
-    if (!done) {
+    if (!done && !human.disposed) {
       // Nothing that a plan was busy with stays in its hands.
       wearAll(human);
       human.setPose(before);

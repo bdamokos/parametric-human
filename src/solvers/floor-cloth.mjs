@@ -39,18 +39,6 @@ function skinOf(mesh, id) {
   return turn.setFromMatrix4(blend.multiply(mesh.bindMatrix));
 }
 
-// Work in short steps on a figure, for as long as there is one.
-export function* lasting(human, work) {
-  try {
-    for (;;) {
-      if (human?.disposed) throw new Error('This figure was disposed');
-      const step = work.next();
-      if (step.done) return step.value;
-      yield step.value;
-    }
-  } finally { work.return(); }
-}
-
 // Do something that lays the clothes, with the folds that it needs for the first time made
 // in short steps before. `run` may take short steps itself.
 export function* laying(run) {
