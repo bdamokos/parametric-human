@@ -187,10 +187,12 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     aside.copy(back).multiplyScalar(.3).addScaledVector(up, .25).addScaledVector(low, -.25);
     const square = (out, way, a) => { out.copy(way).add(aside); return out.addScaledVector(a, -out.dot(a)).normalize(); };
     square(drop, gravity, low);
-    const straight = up.dot(low), behind = smooth(up.dot(back), .1, .5), bent = smooth(-straight, -lerp(.65, .92, behind), -lerp(.5, .6, behind)) * (1 - smooth(-low.dot(gravity), .3, .7));
-    // Along an arm that hangs, the cloth slants down from it: it gives that way without
-    // stretching. Bent behind the back, the arm would come through it.
-    drop.addScaledVector(low, SLANT * smooth(low.dot(gravity), .5, .95) * lerp(1, smooth(straight, .9, .98), behind)).normalize();
+    const straight = up.dot(low), behind = smooth(up.dot(back), .1, .5), hangs = 1 - smooth(-low.dot(gravity), .3, .7), bent = smooth(-straight, -lerp(.65, .92, behind), -lerp(.5, .6, behind)) * hangs;
+    // How much the cloth is held at the arm, from a slight bend on.
+    const tight = max(bent, smooth(-straight, -.85, -.7) * hangs * (1 - behind));
+    // Along a straight arm that hangs, the cloth slants down from it: it gives that way
+    // without stretching. A bent one would come through it, at the elbow or near the shoulder.
+    drop.addScaledVector(low, SLANT * smooth(low.dot(gravity), .5, .95) * smooth(straight, lerp(.75, .9, behind), lerp(.9, .98, behind))).normalize();
     // The seam turns with the arm, and so does the cloth next to it round a bent one.
     body.carry(held[0].id, held[0].p.x, held[0].p.y, held[0].p.z, v, 0);
     c.set(v[0] - u[0], v[1] - u[1], v[2] - u[2]);
@@ -221,8 +223,8 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     // Along a bent arm the cloth keeps close to where it starts, or its weight would draw the
     // wide meshes of the net off the elbow. Where it is turned most, at the seam
     // and behind the back, it gives way, or the arm would come through the folds.
-    const start = bent && P.slice(), firm = new Float64Array(columns * across);
-    if (bent) for (let k = 0; k < P.length; k += 3) firm[k / 3] = (.3 + .6 * smooth(Math.floor(k / 3 / across), 1, 5) * (1 - behind)) * bent * (1 - smooth(rounds.off(rods, P, k), .07, .11));
+    const start = tight && P.slice(), firm = new Float64Array(columns * across);
+    if (tight) for (let k = 0; k < P.length; k += 3) firm[k / 3] = (.3 + .6 * smooth(Math.floor(k / 3 / across), 1, 5) * (1 - behind)) * tight * (1 - smooth(rounds.off(rods, P, k), .07, .11));
     const slip = lerp(.03, .24, smooth(-low.dot(gravity), .2, .9));
     const clear = (P, k, last) => {
       near.clear(P, k, last);
@@ -235,7 +237,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
       if (less > 0) { P[k] += less * low.x; P[k + 1] += less * low.y; P[k + 2] += less * low.z; }
     };
     near.begin(P);
-    if (bent) {
+    if (tight) {
       // Far enough off the arm that the finer cloth between two points clears it as well. A
       // thigh beside the arm does not count: it would push the cloth through the arm.
       for (let n = 0; n < 4; n++) for (let k = 0; k < P.length; k += 3) if (firm[k / 3]) { rounds.trunk(start, k, .010); rounds.along(rods[2], start, k, .013); near.touch(start, k, k / 3, .014); }
