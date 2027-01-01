@@ -1,7 +1,8 @@
 import {
-  BufferAttribute, DataTexture, DoubleSide, Line3, LinearFilter, LinearMipmapLinearFilter, MathUtils,
-  MeshPhysicalMaterial, MeshStandardMaterial, RepeatWrapping, Uint16BufferAttribute, Vector3,
+  BufferAttribute, DoubleSide, Line3, MathUtils,
+  MeshPhysicalMaterial, MeshStandardMaterial, Uint16BufferAttribute, Vector3,
 } from 'three';
+import { repeating } from './shared/repeating.mjs';
 import { skinBlender } from './garment.mjs';
 import { worldPoint } from './math.mjs';
 import { generator } from './shared/random.mjs';
@@ -31,13 +32,7 @@ export function fabric(slot, own, simple = false, color = 0xffffff) {
       pixels[index + 3] = 255;
     }
   }
-  const map = own(new DataTexture(pixels, size, size));
-  map.name = 'Cotton';
-  map.wrapS = map.wrapT = RepeatWrapping;
-  map.magFilter = LinearFilter;
-  map.minFilter = LinearMipmapLinearFilter;
-  map.anisotropy = 4;
-  map.generateMipmaps = map.needsUpdate = true;
+  const map = own(repeating('Cotton', pixels, size));
   return own(new MeshPhysicalMaterial({
     name: 'Garment_' + slot, vertexColors: true, side: DoubleSide, roughness: .94, specularIntensity: .16,
     map, bumpMap: map, bumpScale: .00085,

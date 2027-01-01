@@ -73,7 +73,7 @@ export function* measure(figure, fit, over) {
     }
     yield;
     for (const [id, list] of cells) cells.set(id, Float32Array.from(list));
-    (wornAs(mesh).layer === CARRIED ? straps : layers).push(cells);
+    (wornAs(mesh).layer === CARRIED ? straps : layers).push({ cells, blocks: new Map() });
   }
   // The neck is the narrowest band under the jaw. The shoulder line is where
   // the trapezius has widened well beyond it.
@@ -86,14 +86,19 @@ export function* measure(figure, fit, over) {
   // Distance from a point to one surface, positive outside. Blend the planes of
   // the nearby vertices. A point beside the edge of a surface lies near its
   // plane but far from its vertices. Far from the skin there is no estimate.
-  const beside = [];
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) beside.push((i * 512 + j) * 512 + k);
-  function from(cells, x, y, z) {
-    const id = key(x, y, z);
-    let sum = 0, total = 0, nearest = cell * cell;
-    for (const step of beside) {
-      const list = cells.get(id + step);
-      if (!list) continue;
+  function from({ cells, blocks }, x, y, z) {
+    const id = key(x, y, z), least = (a, i) => (a -= (floor(a / cell) + max(0, i)) * cell, i ? a * a : 0);
+    let sum = 0, total = 0, nearest = cell * cell, block = blocks.get(id);
+    if (!block) {
+      blocks.set(id, block = []);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+        const list = cells.get(id + (i * 512 + j) * 512 + k);
+        if (list) block.push({ i, j, k, list });
+      }
+    }
+    for (const { i, j, k, list } of block) {
+      // A corner of the block may lie too far away to count.
+      if (least(x, i) + least(y, j) + least(z, k) > cell * cell + 1) continue;
       for (let m = 0; m < list.length; m += 6) {
         const dx = x - list[m], dy = y - list[m + 1], dz = z - list[m + 2], square = dx * dx + dy * dy + dz * dz;
         if (square >= cell * cell) continue;
@@ -128,7 +133,7 @@ export function* measure(figure, fit, over) {
     return (1 - w) * ((1 - v) * ((1 - u) * node(i, j, k) + u * node(i + 1, j, k)) + v * ((1 - u) * node(i, j + 1, k) + u * node(i + 1, j + 1, k))) +
       w * ((1 - v) * ((1 - u) * node(i, j, k + 1) + u * node(i + 1, j, k + 1)) + v * ((1 - u) * node(i, j + 1, k + 1) + u * node(i + 1, j + 1, k + 1)));
   };
-  const nearest = (surfaces, i, j, k) => surfaces.reduce((d, cells) => min(d, from(cells, i * grid, j * grid, k * grid)), cell);
+  const nearest = (surfaces, i, j, k) => surfaces.reduce((d, surface) => min(d, from(surface, i * grid, j * grid, k * grid)), cell);
   const open = grown((i, j, k) => nearest(layers, i, j, k));
   // Hair falls outside a collar or a folded hood behind the neck, not into the
   // pocket within. What lies inside the last wall on the way back from the throat

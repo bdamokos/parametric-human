@@ -5,6 +5,7 @@ import {
   RepeatWrapping, SkinnedMesh, SRGBColorSpace, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { contract } from '../contract.mjs';
+import { samePlace } from '../geometry.mjs';
 import { takes } from '../shared/worn.mjs';
 import { fittedPositions, skinBlender } from '../garment.mjs';
 import { part } from './kit.mjs';
@@ -31,12 +32,7 @@ const isSkin = mesh => mesh.material.name === contract.asset.materials.skin;
 // Vertices that a seam of the texture doubles share their normal.
 export function fittedSkin(figure, level) {
   const mesh = figure.lod[level].find(isSkin), points = fittedPositions(mesh), count = points.length / 3;
-  const index = (mesh.geometry.userData.fullIndex ?? mesh.geometry.index).array, first = new Map(), own = new Uint32Array(count);
-  for (let i = 0; i < count; i++) {
-    const key = round(1e6 * points[3 * i]) + ',' + round(1e6 * points[3 * i + 1]) + ',' + round(1e6 * points[3 * i + 2]);
-    if (!first.has(key)) first.set(key, i);
-    own[i] = first.get(key);
-  }
+  const index = (mesh.geometry.userData.fullIndex ?? mesh.geometry.index).array, own = samePlace(points);
   const surface = new BufferGeometry().setAttribute('position', new BufferAttribute(points, 3)).setIndex(new BufferAttribute(index.map(i => own[i]), 1));
   surface.computeVertexNormals();
   const normals = surface.attributes.normal.array;

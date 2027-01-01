@@ -3,7 +3,7 @@
 // so this lays the skin on it, by the angle between the two bones alone.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
-import { plain } from '../geometry.mjs';
+import { placeKey, plain } from '../geometry.mjs';
 import { moveSkin } from './move-skin.mjs';
 
 export { moveSkin };
@@ -26,13 +26,13 @@ const tightest = 1.25;
 // one, and a knuckle shows in every hand that is not full.
 export function* raiseKnuckles(mesh, amount = 1) {
   const { geometry, skeleton, bindMatrix } = mesh, { position } = geometry.attributes;
-  const points = fittedPositions(mesh), ways = new Map(), light = new Map(), at = i => new Vector3().fromArray(points, 3 * i), p = new Vector3();
+  const points = fittedPositions(mesh), ways = new Map(), light = new Map(), at = i => p.fromArray(points, 3 * i), p = new Vector3();
   for (const side of ['l', 'r']) {
     const near = [], palm = skeleton.bones.findIndex(({ name }) => name === 'hand_' + side);
     if (palm < 0) continue;
     const middle = new Vector3().setFromMatrixPosition(skeleton.boneInverses[palm].clone().multiply(bindMatrix).invert());
-    for (let i = 0; i < position.count; i++) if (at(i).distanceToSquared(middle) < .03) near.push({ id: i, at: at(i) });
-    for (const { centre, x, along, pad, half } of knucklesOf(skeleton, bindMatrix, side, near)) for (const { id, at } of near) {
+    for (let i = 0; i < position.count; i++) if (at(i).distanceToSquared(middle) < .03) near.push({ id: i, at: p.clone() });
+    for (const { centre, x, along, pad, half } of knucklesOf(skeleton, bindMatrix, side, [])) for (const { id, at } of near) {
       p.subVectors(at, centre);
       const out = p.dot(x) / half, y = p.dot(along), back = smooth(.15, .6, -p.dot(pad) / half);
       if (!back || Math.abs(out) > 2 || Math.abs(y) > .03) continue;
@@ -55,7 +55,7 @@ function* calmLight({ index, attributes: { normal } }, shares, points) {
   // Points in one place are one.
   const spot = i => {
     if (!known.has(i)) {
-      const key = [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join();
+      const key = placeKey(points, i);
       if (!slots.has(key)) spots.push(slots.set(key, { ids: [], share: 0, beside: new Set(), light: new Vector3(), next: new Vector3() }).get(key));
       const own = slots.get(key);
       own.ids.push(i);

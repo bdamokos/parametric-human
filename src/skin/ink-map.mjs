@@ -1,5 +1,6 @@
 // Where ink lies on a body: places in a drawing for the vertices of the skin,
 // and pictures of the parts of the UV map that carry ink.
+import { placeKey } from '../geometry.mjs';
 import { exit } from './layers.mjs';
 import { frameAt } from './places.mjs';
 import { raster } from './raster.mjs';
@@ -45,7 +46,7 @@ export function expMap({ points, normals, index }, frame, reach) {
   const ids = new Map(), first = [], same = new Map(), faces = [], near = i => (points[3 * i] - point.x) ** 2 + (points[3 * i + 1] - point.y) ** 2 + (points[3 * i + 2] - point.z) ** 2;
   const add = i => {
     if (same.has(i)) return same.get(i);
-    const key = [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join();
+    const key = placeKey(points, i);
     if (!ids.has(key)) ids.set(key, first.push(i) - 1);
     same.set(i, ids.get(key));
     return ids.get(key);

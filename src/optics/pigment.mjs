@@ -1,4 +1,5 @@
 import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, RepeatWrapping } from 'three';
+import { pixels } from '../shared/pixels.mjs';
 import { finish, rows } from '../shared/pose-grid.mjs';
 import { generator } from '../shared/random.mjs';
 import { amid } from '../shared/raster.mjs';
@@ -152,6 +153,12 @@ function* drawnStroma(width, height) {
 // share of brown pigment, blue and alpha the slope of the relief outwards and
 // around.
 export function* irisMap() {
+  const texture = mapped(null, 1024, 256, 'Iris stroma');
+  texture.wrapS = RepeatWrapping;
+  yield* pixels(texture.image, irisPixels);
+  return texture;
+}
+function* irisPixels() {
   const { width, height, light, brown, relief } = yield* drawnStroma(1024, 256), data = new Uint8ClampedArray(4 * width * height);
   for (let y = 0, i = 0; y < height; y++) {
     const row = y * width, above = min(height - 1, y + 1) * width, below = max(0, y - 1) * width;
@@ -162,13 +169,11 @@ export function* irisMap() {
       data[4 * i + 3] = 127.5 + 127 * (relief[row + (x + 1) % width] - relief[row + (x + width - 1) % width]);
     }
   }
-  const texture = mapped(data, width, height, 'Iris stroma');
-  texture.wrapS = RepeatWrapping;
-  return texture;
+  return new Uint8Array(data.buffer);
 }
 
 export function mapped(data, width, height, name) {
-  const texture = new DataTexture(new Uint8Array(data.buffer), width, height);
+  const texture = new DataTexture(data && new Uint8Array(data.buffer), width, height);
   texture.name = name;
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
@@ -189,6 +194,11 @@ export const RIM = [.76, .82], COOL = [.62, .74, .92], HAZE = .10;
 export const SPAN = 1.95;
 export const scleraMap = () => finish(whiteMap());
 export function* whiteMap() {
+  const texture = mapped(null, 1024, 1024, 'Sclera vessels');
+  yield* pixels(texture.image, whitePixels);
+  return texture;
+}
+function* whitePixels() {
   const size = 1024, random = generator(5471), blood = new Float32Array(size * size);
   const pixel = size / (2 * SPAN);
   function dot(x, y, r, strength) {
@@ -241,5 +251,5 @@ export function* whiteMap() {
       data[4 * k + 3] = 127.5 + 900 * dy;
     }
   }, 4 * size);
-  return mapped(data, size, size, 'Sclera vessels');
+  return new Uint8Array(data.buffer);
 }

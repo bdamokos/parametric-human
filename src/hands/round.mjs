@@ -7,7 +7,7 @@
 // joints alone, whoever turned them, and looks when the scene brings its
 // matrices up to date before it is drawn.
 import { Matrix3, Matrix4, Vector3 } from 'three';
-import { plain as flat } from '../geometry.mjs';
+import { plain as flat, samePlace } from '../geometry.mjs';
 import { measureDrawn, measureHand } from '../shared/hand-contact.mjs';
 import { handFlesh } from '../shared/hand-flesh.mjs';
 import { bendKnuckle, knuckleStrength, knucklesOf } from './knuckles.mjs';
@@ -70,7 +70,7 @@ export function* roundHands(figure, mesh, awake = () => true) {
   const first = position.array.slice(), plain = whole && whole.array.slice(), drift = new Float32Array(position.count);
   // How much of its place each point has from the curve of a knuckle.
   const curved = new Float32Array(position.count);
-  const hands = [];
+  const hands = [], moves = (geometry.morphAttributes.position ?? []).map((target, m) => [target, mesh.morphTargetInfluences?.[m]]).filter(([, w]) => w);
   for (const side of ['l', 'r']) if (figure.bones['hand_' + side]) {
     hands.push(yield* build(side));
     yield;
@@ -81,14 +81,18 @@ export function* roundHands(figure, mesh, awake = () => true) {
     const ofHand = new RegExp('^(?:hand(?:_half)?|(?:thumb|index|middle|ring|pinky)_\\w+)_' + side + '$'), ownBones = skeleton.bones.map(({ name }) => ofHand.test(name)), away = skeleton.bones.map(bone => !below(bone));
     const slots = new Map(), slot = bone => slots.get(bone) ?? slots.set(bone, slots.size).get(bone);
     const points = new Map(), list = [], edges = [];
-    const weigh = i => Array.from({ length: size }, (_, k) => [joints[size * i + k], parts[size * i + k]]).filter(([, w]) => w > 0);
     const held = (i, bones, least = 0) => {
       for (let k = size * i; k < size * i + size; k++) if (parts[k] > least && bones[joints[k]]) return true;
       return false;
     };
     const weights = i => {
-      const own = weigh(i).filter(([bone]) => !away[bone]), sum = own.reduce((total, [, w]) => total + w, 0) || 1;
-      return own.map(([bone, w]) => [slot(bone), w / sum]);
+      const own = [];
+      let sum = 0;
+      for (let k = size * i; k < size * i + size; k++) if (parts[k] > 0 && !away[joints[k]]) {
+        own.push([slot(joints[k]), parts[k]]);
+        sum += parts[k];
+      }
+      return own.map(([bone, w]) => [bone, w / sum]);
     };
     function point(i) {
       if (!points.has(i)) {
@@ -97,11 +101,18 @@ export function* roundHands(figure, mesh, awake = () => true) {
       }
       return points.get(i);
     }
+    // How much point `a` has of its joints that `b` has not.
+    const more = (a, b) => {
+      let sum = 0;
+      for (let k = size * a; k < size * a + size; k++) {
+        let w = parts[k];
+        for (let l = size * b; l < size * b + size; l++) if (joints[l] === joints[k]) w -= parts[l];
+        sum += Math.max(w, 0);
+      }
+      return sum;
+    };
     const take = ([a, b], k) => {
-      if (!held(a, ownBones) && !held(b, ownBones) || held(a, away) || held(b, away)) return;
-      const one = weigh(a), two = weigh(b), share = new Map(one);
-      for (const [bone, w] of two) share.set(bone, (share.get(bone) ?? 0) - w);
-      if ([...share.values()].reduce((sum, w) => sum + Math.abs(w), 0) < .1) return;
+      if (!held(a, ownBones) && !held(b, ownBones) || held(a, away) || held(b, away) || more(a, b) + more(b, a) < .1) return;
       const id = sourceVertexCount + k, p = morphed(a), q = morphed(b);
       if (p.distanceTo(q) < shortest) return;
       // Leave alone what was shaped by other hands, such as the folds of a nail.
@@ -152,37 +163,37 @@ export function* roundHands(figure, mesh, awake = () => true) {
   // Light falls on the skin as the layers leave it, not as the joints alone
   // would turn it. Points on both sides of a seam of the texture count as one.
   function* shading(ids, weights) {
-    const own = new Map(), spot = new Map(), points = [], fans = [], faces = [], { index } = geometry;
+    const same = samePlace(flat(position)), spot = new Int32Array(position.count).fill(-1), moving = new Uint8Array(position.count), points = [], fans = [], corners = [], { index } = geometry;
     const point = i => {
-      if (own.has(i)) return own.get(i);
-      const key = [position.getX(i), position.getY(i), position.getZ(i)].map(v => Math.round(1e6 * v)).join();
-      if (!spot.has(key)) {
-        spot.set(key, points.length);
+      let k = spot[same[i]];
+      if (k < 0) {
+        k = spot[same[i]] = points.length;
         points.push({ id: i, all: [], at: morphed(i), weights: weights(i) });
         fans.push([]);
       }
-      const k = spot.get(key);
-      own.set(i, k);
-      points[k].all.push({ id: i, n: new Vector3().fromBufferAttribute(normal, i) });
+      if (!points[k].all.includes(i)) points[k].all.push(i);
+      fans[k].push(corners.length);
       return k;
     };
-    const moving = new Set(ids);
+    for (const i of ids) moving[i] = 1;
     for (let f = 0; f < index.count; f += 3) {
       if (f % 24576 === 24573) yield;
-      const corners = [0, 1, 2].map(k => index.getX(f + k));
-      if (!corners.some(i => moving.has(i))) continue;
-      const face = corners.map(point);
-      for (const k of face) fans[k].push(faces.length);
-      faces.push(face);
+      const a = index.getX(f), b = index.getX(f + 1), c = index.getX(f + 2);
+      if (!moving[a] && !moving[b] && !moving[c]) continue;
+      corners.push(point(a), point(b), point(c));
     }
     yield;
-    const beside = joined(fans.map((fan, k) => [...new Set(fan.flatMap(f => faces[f]))].filter(j => j !== k))), room = () => new Float64Array(3 * points.length);
-    const at = Float64Array.from(points.flatMap(({ at }) => at.toArray())), corners = Uint32Array.from(faces.flat()), facing = room(), rest = room(), way = new Vector3();
-    for (let f = 0; f < corners.length; f += 3) turn(corners, f, at, facing);
+    const beside = joined(fans.map((fan, k) => {
+      const list = [];
+      for (const f of fan) for (let n = f; n < f + 3; n++) if (corners[n] !== k && !list.includes(corners[n])) list.push(corners[n]);
+      return list;
+    })), room = () => new Float64Array(3 * points.length);
+    const at = Float64Array.from(points.flatMap(({ at }) => at.toArray())), faces = Uint32Array.from(corners), facing = room(), rest = room(), way = new Vector3();
+    for (let f = 0; f < faces.length; f += 3) turn(faces, f, at, facing);
     for (let k = 0; k < points.length; k++) even(facing, 3 * k);
     for (let k = 0; k < points.length; k++) average(beside, k, facing, way).normalize().toArray(rest, 3 * k);
-    return { count: points.length, ids: Uint32Array.from(points, ({ id }) => id), at, weights: shares(points), faces: corners, beside, rest,
-      all: joined(points.map(({ all }) => all.map(({ id }) => id))), own: Float64Array.from(points.flatMap(({ all }) => all.flatMap(({ n }) => n.toArray()))),
+    return { count: points.length, ids: Uint32Array.from(points, ({ id }) => id), at, weights: shares(points), faces, beside, rest,
+      all: joined(points.map(({ all }) => all)), own: Float64Array.from(points.flatMap(({ all }) => all.flatMap(i => [normal.getX(i), normal.getY(i), normal.getZ(i)]))),
       posed: room(), plain: room(), now: room(), then: room(), asked: new Uint8Array(points.length), lit: new Uint8Array(points.length), any: false };
   }
 
@@ -213,10 +224,9 @@ export function* roundHands(figure, mesh, awake = () => true) {
 
   // Where the shape of the body puts a point before any joint moves.
   function morphed(i) {
-    const p = new Vector3().fromBufferAttribute(position, i), { position: targets = [] } = geometry.morphAttributes;
-    targets.forEach((target, m) => {
-      const w = mesh.morphTargetInfluences?.[m];
-      if (w) p.set(p.x + w * target.getX(i), p.y + w * target.getY(i), p.z + w * target.getZ(i));
+    const p = new Vector3().fromBufferAttribute(position, i);
+    moves.forEach(([target, w]) => {
+      p.set(p.x + w * target.getX(i), p.y + w * target.getY(i), p.z + w * target.getZ(i));
     });
     return p;
   }

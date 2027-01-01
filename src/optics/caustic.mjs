@@ -1,4 +1,5 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat } from 'three';
+import { later, pixels } from '../shared/pixels.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { IOR } from './anatomy.mjs';
 
@@ -13,6 +14,15 @@ const RINGS = 110, TURNS = 180;
 
 export const causticMap = shape => finish(tracedLight(shape));
 export function* tracedLight(shape) {
+  const texture = new DataTexture(null, WIDTH, HEIGHT * (TILES + 1), RedFormat, HalfFloatType), { userData, image } = texture;
+  yield* pixels(userData, () => traced(shape), 'table');
+  later(image, () => Uint16Array.from(userData.table, v => DataUtils.toHalfFloat(v)));
+  texture.name = 'Iris light';
+  texture.magFilter = texture.minFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+function* traced(shape) {
   const { reach, irisAngle, iris, radius } = shape, end = 1.02 * irisAngle;
   const table = new Float32Array(WIDTH * HEIGHT * (TILES + 1)), area = (2 * iris.radius / WIDTH) * (iris.radius / HEIGHT);
   for (let tile = 0; tile < TILES; tile++) {
@@ -79,10 +89,5 @@ export function* tracedLight(shape) {
     const share = 2 * sum * (1 - LOWEST) / TILES;
     for (let j = 0; j < HEIGHT; j++) table[last + j * WIDTH + i] = share;
   }
-  const texture = new DataTexture(Uint16Array.from(table, v => DataUtils.toHalfFloat(v)), WIDTH, HEIGHT * (TILES + 1), RedFormat, HalfFloatType);
-  texture.name = 'Iris light';
-  texture.magFilter = texture.minFilter = LinearFilter;
-  texture.needsUpdate = true;
-  texture.userData = { table };
-  return texture;
+  return table;
 }

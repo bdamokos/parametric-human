@@ -1,5 +1,5 @@
 import { MathUtils, Triangle, Vector3 } from 'three';
-import { glance } from '../geometry.mjs';
+import { glance, placeKey } from '../geometry.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { runs, upload } from '../shared/upload.mjs';
 import { sourceFaces } from './lidline.mjs';
@@ -133,7 +133,7 @@ function bindMesh(mesh, eyes, lines, size, folded) {
   const weld = new Uint16Array(n), at = new Map();
   let welded = 0;
   for (let k = 0; k < n; k++) {
-    const key = [0, 1, 2].map(j => Math.round(base[3 * k + j] * 1e6)).join();
+    const key = placeKey(base, k);
     if (!at.has(key)) at.set(key, welded++);
     weld[k] = at.get(key);
   }
@@ -434,7 +434,13 @@ export function createLidContact(meshes, eyes, shape, lines, expression, { hood 
       return { k, u: column[k], low, off: y - lerp(...seats.map(([ys]) => lerpAt(ys, column[k])), low) };
     });
     const skin = all.filter(k => beside[k]).map(k => {
-      const near = list.map((v, i) => [i, hypot(...[0, 1, 2].map(j => seat[3 * k + j] - seat[3 * v.k + j]))]).sort((a, b) => a[1] - b[1]).slice(0, 5), far = near.at(-1)[1];
+      const near = [];
+      list.forEach((v, i) => {
+        const d = hypot(seat[3 * k] - seat[3 * v.k], seat[3 * k + 1] - seat[3 * v.k + 1], seat[3 * k + 2] - seat[3 * v.k + 2]);
+        near.splice(near.findLastIndex(([, least]) => least <= d) + 1, 0, [i, d]);
+        near.length = min(5, near.length);
+      });
+      const far = near.at(-1)[1];
       const shares = near.slice(0, 4).map(([i, d]) => [i, d < 1e-6 ? 1e12 : ((far - d) / (far * d)) ** 2]), sum = shares.reduce((t, [, w]) => t + w, 0) || 1;
       const fade = 1 - smoothstep(near[0][1], ...FADE);
       return fade && [k, shares.map(([i, w]) => [i, fade * w / sum])];

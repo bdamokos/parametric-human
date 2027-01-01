@@ -4,6 +4,7 @@
 // something get a picture, in one array texture with two layers for each part.
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, Matrix4, RGBAFormat, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
+import { plain, samePlace } from '../geometry.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { wayOut } from '../shared/ray.mjs';
 import { raster } from './raster.mjs';
@@ -24,11 +25,7 @@ const SAMPLE = .0035;
 export const skinSurface = (mesh, skeleton) => finish(readSurface(mesh, skeleton));
 export function* readSurface(mesh, skeleton) {
   const { index, attributes: { position, uv, skinIndex, skinWeight } } = mesh.geometry, points = fittedPositions(mesh), n = position.count;
-  const weld = new Map(), same = Int32Array.from({ length: n }, (_, i) => {
-    const key = [0, 1, 2].map(k => round(1e6 * position.getComponent(i, k))).join();
-    if (!weld.has(key)) weld.set(key, i);
-    return weld.get(key);
-  });
+  const same = samePlace(plain(position));
   const normals = new Float32Array(3 * n), [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
   for (let f = 0; f < index.count; f += 3) {
     if (f % 24576 === 0) yield;
@@ -105,8 +102,12 @@ export function* layering(surface, items, melanin = PIGMENT) {
   };
   for (let f = 0; f < index.count; f += 3) {
     if (f % 24576 === 0) yield;
-    const t = [index.getX(f), index.getX(f + 1), index.getX(f + 2)], p = t.map(i => points.subarray(3 * i, 3 * i + 3));
-    const near = new Set([...p, [0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3)].map(q => at(...q))), found = [...near].flatMap(items => items ?? []).filter(item => reached(t, p, item));
+    const t = [index.getX(f), index.getX(f + 1), index.getX(f + 2)];
+    // Most of the skin has nothing on it.
+    const p = t.map(i => points.subarray(3 * i, 3 * i + 3));
+    const near = [...p, [0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3)].map(q => at(...q)).filter(Boolean);
+    if (!near.length) continue;
+    const found = [...new Set(near)].flat().filter(item => reached(t, p, item));
     if (!found.length) continue;
     faces.push(...t);
     if (found.every(({ small }) => small)) continue;

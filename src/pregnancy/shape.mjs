@@ -7,7 +7,7 @@ import { placeOf } from '../chest.mjs';
 import { contract } from '../contract.mjs';
 import { plain } from '../geometry.mjs';
 import { DEG } from '../math.mjs';
-import { applyJointMaps } from '../proportions.mjs';
+import { applyJointMaps, turnedMaps } from '../proportions.mjs';
 import { PREGNANT, pregnancyAmounts } from '../shared/pregnancy.mjs';
 
 export { pregnancyOf, setPregnancy } from '../shared/pregnancy.mjs';
@@ -20,19 +20,11 @@ const turn = degrees => new Matrix3().setFromMatrix4(new Matrix4().makeRotationX
 // The pelvis tips forward about the hips, the low back leans back over it and
 // the chest comes half way upright. Head, arms and legs keep their direction.
 function stance(bones, { pelvicTilt, lordosis }, at) {
-  const level = new Matrix3(), back = pelvicTilt - lordosis, maps = new Map();
+  const back = pelvicTilt - lordosis;
   const turns = { pelvis: turn(pelvicTilt), spine_01: turn(pelvicTilt - .52 * lordosis), spine_02: turn(back), spine_03: turn(.4 * back) };
   const hips = at('thigh_l').lerp(at('thigh_r'), .5);
-  const visit = (bone, parent, matrix) => {
-    const { name } = bone, about = name === 'pelvis' ? hips : at(name);
-    if (turns[name]) matrix = turns[name];
-    else if (/^(neck_01|head|upperarm_(half_)?[lr]|thigh_[lr])$/.test(name)) matrix = level;
-    const map = { matrix, shift: about.clone().applyMatrix3(parent.matrix).add(parent.shift).sub(about.applyMatrix3(matrix)) };
-    maps.set(name, map);
-    for (const child of bone.children) if (child.isBone) visit(child, map, matrix);
-  };
-  for (const bone of Object.values(bones)) if (!bone.parent?.isBone) visit(bone, { matrix: level, shift: new Vector3() }, level);
-  return maps;
+  return turnedMaps(bones, (name, level) => turns[name] ?? (/^(neck_01|head|upperarm_(half_)?[lr]|thigh_[lr])$/.test(name) ? level : null),
+    name => name === 'pelvis' ? hips : at(name));
 }
 
 // The front of the trunk at a height, in the middle.

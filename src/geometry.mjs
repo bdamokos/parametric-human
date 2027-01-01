@@ -35,6 +35,23 @@ export function ownPoints(mesh, own) {
 export const plain = attribute => !attribute.normalized && !attribute.isInterleavedBufferAttribute ? attribute.array
   : Float64Array.from({ length: attribute.itemSize * attribute.count }, (_, k) => attribute.getComponent(Math.floor(k / attribute.itemSize), k % attribute.itemSize));
 
+/** Points at the same place have the same key, whatever seam of the texture divides them. */
+export const placeKey = (at, i) => Math.round(1e6 * at[3 * i]) + ',' + Math.round(1e6 * at[3 * i + 1]) + ',' + Math.round(1e6 * at[3 * i + 2]);
+
+/** For each point the first one at the same place, to a micrometre or, when `exact`, to the last digit. */
+export function samePlace(at, exact) {
+  const place = exact ? new Int32Array(Float32Array.from(at, v => v + 0).buffer) : Int32Array.from(at, v => Math.round(1e6 * v)), same = new Uint32Array(at.length / 3), mask = 2 ** (33 - Math.clz32(same.length)) - 1;
+  // A point goes into the first free slot from where its numbers send it. A free one holds 0, a taken one its point and 1.
+  const slots = new Uint32Array(mask + 1);
+  for (let i = 0; i < same.length; i++) {
+    const [x, y, z] = [place[3 * i], place[3 * i + 1], place[3 * i + 2]], mix = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+    let k = (mix ^ mix >>> 15) & mask;
+    for (let j; (j = 3 * slots[k] - 3) >= 0 && (place[j] !== x || place[j + 1] !== y || place[j + 2] !== z);) k = k + 1 & mask;
+    same[i] = (slots[k] ||= i + 1) - 1;
+  }
+  return same;
+}
+
 // A target for one look, without having it keep its numbers. See `lengthenLater` in detail.mjs.
 export const glance = target => target.glance?.() ?? target;
 
@@ -47,7 +64,7 @@ export function turnedNormals({ geometry, morphTargetDictionary }, points, moves
   for (const moved of moves) for (let i = 0; i < count; i++) if (moved[3 * i] || moved[3 * i + 1] || moved[3 * i + 2]) stirred[i] = 1;
   const weld = (i, near) => {
     if (own[i] >= 0) return;
-    const key = Math.round(1e6 * points[3 * i]) + ',' + Math.round(1e6 * points[3 * i + 1]) + ',' + Math.round(1e6 * points[3 * i + 2]);
+    const key = placeKey(points, i);
     if (near && !known.has(key)) return;
     if (!known.has(key)) known.set(key, known.size);
     own[i] = known.get(key);

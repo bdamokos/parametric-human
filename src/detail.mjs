@@ -169,6 +169,18 @@ function midpoints(ends) {
   } };
 }
 
+/** Divide a triangle at the middles of its sides, those that have one. */
+export function split(a, b, c, ab, bc, ca, add) {
+  const parts = !!ab + !!bc + !!ca;
+  if (!parts) return add(a, b, c);
+  // Turn the triangle so that its divided sides come first.
+  while (!ab || parts === 2 && !bc) [a, b, c, ab, bc, ca] = [b, c, a, bc, ca, ab];
+  add(a, ab, parts === 3 ? ca : c);
+  if (parts === 1) add(ab, b, c);
+  else if (parts === 2) { add(ab, bc, c); add(ab, b, bc); }
+  else { add(ab, b, bc); add(ca, bc, c); add(ab, bc, ca); }
+}
+
 // Number the midpoints of the edges in the triangles `list` from n on, all of
 // them or those that `keep(a, b)` picks. Returns their ends and `cut`, which
 // divides any triangles between the same n vertices to match.
@@ -200,16 +212,8 @@ function* halve(list, n, keep) {
     let o = 0;
     const add = (a, b, c) => { index[o++] = a; index[o++] = b; index[o++] = c; };
     for (let k = 0; k < ids.length; k += 3) {
-      let a = ids[k], b = ids[k + 1], c = ids[k + 2];
-      let ab = middle[find(a, b)], bc = middle[find(b, c)], ca = middle[find(c, a)];
-      const parts = !!ab + !!bc + !!ca;
-      if (!parts) { add(a, b, c); continue; }
-      // Turn the triangle so that its divided sides come first.
-      while (!ab || parts === 2 && !bc) [a, b, c, ab, bc, ca] = [b, c, a, bc, ca, ab];
-      add(a, ab, parts === 3 ? ca : c);
-      if (parts === 1) add(ab, b, c);
-      else if (parts === 2) { add(ab, bc, c); add(ab, b, bc); }
-      else { add(ab, b, bc); add(ca, bc, c); add(ab, bc, ca); }
+      const a = ids[k], b = ids[k + 1], c = ids[k + 2];
+      split(a, b, c, middle[find(a, b)], middle[find(b, c)], middle[find(c, a)], add);
     }
     return index.slice(0, o);
   }

@@ -403,10 +403,11 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
   const face = points.flatMap((p, n) => n % (cols + 1) === cols ? [] : [0, .25, .5, .75].flatMap(t => p.clone().lerp(points[n + 1], t).toArray()));
   const shape = reach([{ points: face, arms: new Uint8Array(face.length / 3) }], { ...place, pick: 0 });
   const profile = (meshes, pick) => reach(meshes.map(mesh => ({ points: fittedPositions(mesh), arms: sleeves(figure, mesh.geometry) })), { ...place, pick });
-  // Around the armhole and on the shoulder the coat has no one distance from the axis.
+  // Around the armhole and on the shoulder the coat has no one distance from the axis:
+  // place and way out of the points there, and how far off they are, squared.
   const hole = [], { position: sewn, normal: facing } = fine.mesh.geometry.attributes;
   sleeves(figure, fine.mesh.geometry).forEach((arm, i) => {
-    if (arm > .01 && arm < .95 || sewn.getY(i) > shoulder.y - .06 && abs(sewn.getX(i)) > .05 && arm < .95) hole.push([sewn.getX(i), sewn.getY(i), sewn.getZ(i), facing.getX(i), facing.getY(i), facing.getZ(i)]);
+    if (arm > .01 && arm < .95 || sewn.getY(i) > shoulder.y - .06 && abs(sewn.getX(i)) > .05 && arm < .95) hole.push(sewn.getX(i), sewn.getY(i), sewn.getZ(i), facing.getX(i), facing.getY(i), facing.getZ(i), 0);
   });
   let laid = wall, shown = null;
   // Where the closed front is at a height.
@@ -457,15 +458,13 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     // Take a point there in under the cloth nearest to it.
     tuck(p, room) {
       let near = Infinity, sum = 0, off = 0;
-      const away = ([x, y, z]) => (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2;
-      for (const at of hole) near = min(near, away(at));
+      for (let k = 0; k < hole.length; k += 7) near = min(near, hole[k + 6] = (p.x - hole[k]) ** 2 + (p.y - hole[k + 1]) ** 2 + (p.z - hole[k + 2]) ** 2);
       n.setScalar(0);
-      for (const at of hole) {
-        const w = Math.exp((near - away(at)) / .012 ** 2);
+      for (let k = 0; k < hole.length; k += 7) {
+        const w = hole[k + 6] - near < 7e-4 && Math.exp((near - hole[k + 6]) / .012 ** 2), a = hole[k + 3], b = hole[k + 4], c = hole[k + 5];
         if (w < .01) continue;
-        const [x, y, z, a, b, c] = at;
         sum += w;
-        off += w * ((p.x - x) * a + (p.y - y) * b + (p.z - z) * c);
+        off += w * ((p.x - hole[k]) * a + (p.y - hole[k + 1]) * b + (p.z - hole[k + 2]) * c);
         n.x += w * a; n.y += w * b; n.z += w * c;
       }
       return sum ? p.addScaledVector(n.normalize(), min(0, -room - off / sum)) : p;

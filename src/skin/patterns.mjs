@@ -9,6 +9,7 @@
 // a threshold shows as many as wanted, then uneven pigment (blue) and uneven
 // blood (alpha) around one half.
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping } from 'three';
+import { pixels } from '../shared/pixels.mjs';
 import { finish, rows } from '../shared/pose-grid.mjs';
 import { random, smooth } from './chart.mjs';
 
@@ -124,8 +125,8 @@ const ROOM = { marks: .5, grain: .125, pits: .125 };
 /** Where each patch begins in the picture of `patternTiles` with the fine relief, and how high that is, in heights of a patch. */
 export const PATCHES = { marks: ROOM.marks, grain: 1 + 2 * ROOM.marks + ROOM.grain, pits: 2 + 2 * ROOM.marks + 2 * ROOM.grain + ROOM.pits, all: 3 + 2 * (ROOM.marks + ROOM.grain + ROOM.pits) };
 
-function picture(data, size, anisotropy) {
-  const texture = new DataTexture(data, size, data.length / (4 * size));
+function picture(size, height, anisotropy) {
+  const texture = new DataTexture(null, size, height);
   texture.name = 'Skin_pattern';
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.magFilter = LinearFilter;
@@ -175,6 +176,10 @@ const patterns = [];
 /** The marks alone, or with the `fine` relief all patches in one picture: the marks, the slopes of the grain and its pits. */
 export function* patternTiles(fine, size = 512) {
   if (patterns[+fine]) return patterns[+fine];
-  const marks = yield* marksPatch(size), data = fine ? stacked({ marks, ...yield* grainPatches(size) }, size) : marks;
-  return patterns[+fine] ??= picture(data, size, fine ? 8 : 2); // soft spots need little
+  const texture = picture(size, size * (fine ? PATCHES.all : 1), fine ? 8 : 2); // soft spots need little
+  yield* pixels(texture.image, function* () {
+    const marks = yield* marksPatch(size);
+    return fine ? stacked({ marks, ...yield* grainPatches(size) }, size) : marks;
+  });
+  return patterns[+fine] ??= texture;
 }

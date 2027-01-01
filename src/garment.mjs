@@ -2,7 +2,7 @@
 import { BufferAttribute, BufferGeometry, MathUtils, Matrix4, SkinnedMesh, Triangle, Uint16BufferAttribute, Vector3 } from 'three';
 import { attachMesh, withHardware } from './attach.mjs';
 import { triangleCells } from './shared/closest.mjs';
-import { plain, releaseShared, shareGeometry } from './geometry.mjs';
+import { plain, releaseShared, samePlace, shareGeometry } from './geometry.mjs';
 import { unposed } from './shared/own-geometry.mjs';
 import { finish } from './shared/pose-grid.mjs';
 
@@ -48,11 +48,12 @@ export function triangleGrid(body, points, index, size) {
     list.push(k);
     corners.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
   }
-  const flat = Float64Array.from(corners), cells = triangleCells(flat, size), limit = { least: Infinity }, point = new Vector3();
-  let best = -1, p;
-  const visit = (n, spot) => {
+  const flat = Float64Array.from(corners), cells = triangleCells(flat, size), limit = { least: Infinity, skip: true }, point = new Vector3();
+  let best = -1, first, p;
+  const visit = (n, spot, rank) => {
     const x = spot[0] - p.x, y = spot[1] - p.y, z = spot[2] - p.z, d = Math.sqrt(x * x + y * y + z * z);
-    if (!(d < limit.least)) return;
+    if (!(d < limit.least || d === limit.least && rank(n) < first)) return;
+    first = rank(n);
     limit.least = d;
     best = n;
     point.fromArray(spot);
@@ -170,14 +171,15 @@ function* evenSkin(joints, weights, triangles, inset, count, passes) {
   }
   yield;
   const near = around.map(set => [...set]), shares = near.map((list, i) => .5 * MathUtils.smoothstep(inset[i], .035, .06) / list.length);
+  // In a function of its own, which the engine need not compile anew for each round.
+  const ease = (next, now, i) => {
+    const share = shares[i], own = i * width;
+    if (share) for (const n of near[i]) for (let j = 0, other = n * width; j < width; j++) next[own + j] += share * (now[other + j] - now[own + j]);
+  };
   for (let pass = 0; pass < passes; pass++) {
     if (pass % 4 === 0) yield;
     const next = now.slice();
-    for (let i = 0; i < count; i++) {
-      const share = shares[i], own = i * width;
-      if (!share) continue;
-      for (const n of near[i]) for (let j = 0, other = n * width; j < width; j++) next[own + j] += share * (now[other + j] - now[own + j]);
-    }
+    for (let i = 0; i < count; i++) ease(next, now, i);
     now = next;
   }
   yield;
@@ -230,11 +232,7 @@ export function* cutting(bodyMesh, cover, { thickness = .005, ease = 0, room } =
   if (body.attributes.uv) {
     // UV islands split the same skin vertex in glTF. Sew the pattern on
     // its geometric neighbours so a texture boundary cannot tear cloth.
-    const first = new Map(), ids = Array.from({ length: points.length / 3 }, (_, i) => {
-      const key = points[3 * i] + ',' + points[3 * i + 1] + ',' + points[3 * i + 2];
-      if (!first.has(key)) first.set(key, i);
-      return first.get(key);
-    });
+    const ids = samePlace(points, true);
     index = new BufferAttribute(index.array.map(i => ids[i]), 1);
   }
   const surface = new BufferGeometry().setAttribute('position', new BufferAttribute(points, 3)).setIndex(index);

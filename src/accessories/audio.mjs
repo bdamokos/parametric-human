@@ -4,9 +4,10 @@
 // cushions that take the shape of what they press on, and a band stretched
 // over the crown and the hair. All shapes are original and carry no marks.
 import {
-  BufferGeometry, DataTexture, DoubleSide, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter, MathUtils,
-  Matrix4, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector3,
+  BufferGeometry, DoubleSide, Float32BufferAttribute, MathUtils,
+  Matrix4, NoColorSpace, SRGBColorSpace, Vector3,
 } from 'three';
+import { repeating } from '../shared/repeating.mjs';
 import { contract } from '../contract.mjs';
 import { registerCover } from '../hair/cover.mjs';
 import { worldPoint } from '../math.mjs';
@@ -229,17 +230,7 @@ function cloth(textures, name, bumpScale) {
   const size = 128, shade = patterns[name];
   swatches[name] ??= Uint8Array.from({ length: 4 * size * size }, (_, k) =>
     k % 4 === 3 ? 255 : round(255 * shade((k >> 2) % size / size, floor((k >> 2) / size) / size)));
-  const map = space => {
-    const texture = new DataTexture(swatches[name], size, size);
-    texture.name = name;
-    texture.colorSpace = space;
-    texture.wrapS = texture.wrapT = RepeatWrapping;
-    texture.magFilter = LinearFilter;
-    texture.minFilter = LinearMipmapLinearFilter;
-    texture.anisotropy = 4;
-    texture.generateMipmaps = texture.needsUpdate = true;
-    return texture;
-  };
+  const map = colorSpace => repeating(name, swatches[name], size, { colorSpace });
   // The finish disposes of each texture once, so the bump needs its own.
   return bumpScale ? { uv: true, map: map(SRGBColorSpace), bumpMap: map(NoColorSpace), bumpScale } : { uv: true, map: map(SRGBColorSpace) };
 }

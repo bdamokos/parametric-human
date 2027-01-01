@@ -13,6 +13,7 @@ Skin, faces and bodies:
 
 - Somebody who sits with [`createMuscleTissue`](docs/muscle-tissue.md) and `seat` touches the seat. Before, a gap of 3 to 6 mm stayed under them.
 - With [hair physics](docs/hair-physics.md), hair over the forehead keeps its roots in a walk. It slid up and down by up to 3 cm with every step.
+- Putting a dressed adult together takes about a sixth less time in Node and in Chrome, and gives the same figure. The pictures of skin, eyes, hair, nails and cloth are made when they are first drawn or read, so the first drawing takes longer. From loading the page to the first picture Chrome needs about 5% less time.
 
 Speed:
 

@@ -134,10 +134,10 @@ export function* sorted(surfaces, [a, b, c], keep = () => true) {
   const cells = new Map(), size = 4, cell = v => Math.floor(v / size);
   for (const { vertices, index } of surfaces) for (let k = 0; k < index.length; k += 3) {
     if (k % 24576 === 24573) yield;
-    const face = [vertices[index[k]], vertices[index[k + 1]], vertices[index[k + 2]]];
-    if (!face.every(keep)) continue;
-    const flat = face.map(p => [p[a], p[b], p[c]]), bounds = [0, 1].map(axis => [cell(min(...flat.map(p => p[axis]))), cell(max(...flat.map(p => p[axis])))]);
-    for (let i = bounds[0][0]; i <= bounds[0][1]; i++) for (let j = bounds[1][0]; j <= bounds[1][1]; j++) {
+    const p = vertices[index[k]], q = vertices[index[k + 1]], r = vertices[index[k + 2]];
+    if (!keep(p) || !keep(q) || !keep(r)) continue;
+    const flat = [p, q, r].map(p => [p[a], p[b], p[c]]), right = cell(max(p[a], q[a], r[a])), top = cell(max(p[b], q[b], r[b]));
+    for (let i = cell(min(p[a], q[a], r[a])); i <= right; i++) for (let j = cell(min(p[b], q[b], r[b])); j <= top; j++) {
       const key = i * 4096 + j;
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(flat);

@@ -1,11 +1,11 @@
 // Spectacles, sunglasses and a chain to hang them from. Each frame is drawn
 // flat around its lens outline, then bent and seated on the measured face.
 import {
-  BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DataTexture, ExtrudeGeometry, Float32BufferAttribute,
-  LatheGeometry, LinearFilter, LinearMipmapLinearFilter,
-  MathUtils, Matrix4, MeshStandardMaterial, Quaternion, RepeatWrapping, Shape, SkinnedMesh, SphereGeometry, SRGBColorSpace,
+  BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute,
+  LatheGeometry, MathUtils, Matrix4, MeshStandardMaterial, Quaternion, Shape, SkinnedMesh, SphereGeometry, SRGBColorSpace,
   TorusGeometry, Uint16BufferAttribute, Vector2, Vector3,
 } from 'three';
+import { repeating } from '../shared/repeating.mjs';
 import { skinBlender } from '../garment.mjs';
 import { generator } from '../strands.mjs';
 import { made } from '../shared/pose-grid.mjs';
@@ -96,16 +96,25 @@ const loopNormals = loop => loop.map((_, i) => {
 // The nearest point of a convex loop, with the distance and the direction
 // from it. Neighbouring points outside project to neighbouring points on it.
 function nearest(loop, x, y) {
-  let best = Infinity, at, inside = true;
-  loop.forEach(([ax, ay], i) => {
-    const [bx, by] = loop[(i + 1) % loop.length], ex = bx - ax, ey = by - ay;
+  let best = Infinity, atX, atY, inside = true, a = loop[0];
+  for (let i = loop.length; i--;) {
+    const b = a;
+    a = loop[i];
+    const ax = a[0], ay = a[1], ex = b[0] - ax, ey = b[1] - ay;
     if (ex * (y - ay) - ey * (x - ax) < 0) inside = false;
     const t = clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey), 0, 1);
-    const px = ax + t * ex, py = ay + t * ey, d = hypot(x - px, y - py);
-    if (d < best) [best, at] = [d, [px, py]];
-  });
+    const px = ax + t * ex, py = ay + t * ey;
+    if ((x - px) ** 2 + (y - py) ** 2 > 1.001 * best ** 2) continue;
+    const d = hypot(x - px, y - py);
+    // The first of equally near sides counts.
+    if (d <= best) {
+      best = d;
+      atX = px;
+      atY = py;
+    }
+  }
   const s = inside ? -1 : 1;
-  return { at, distance: s * best, away: best > 1e-6 ? [s * (x - at[0]) / best, s * (y - at[1]) / best] : [0, 1] };
+  return { at: [atX, atY], distance: s * best, away: best > 1e-6 ? [s * (x - atX) / best, s * (y - atY) / best] : [0, 1] };
 }
 
 const blend = (a, b, k) => {
@@ -157,27 +166,24 @@ function* frontOutline(loop, { rim: widths, bridge, lug, fillet = 5, bevel = .8 
   const [side, above, below] = widths.map(w => w * scale), nasal = min(...loop.map(p => p[0]));
   const arm = taperedBar(...lug.map(p => p.map(v => v * scale)));
   const [high, low, archTop, archLow] = bridge.map(v => v * scale);
+  const round = fillet * scale, widest = max(side, above, below), off = (x, y) => {
+    const { distance, away } = nearest(loop, x, y);
+    return distance - lerp(side, away[1] > 0 ? above : below, away[1] ** 2);
+  };
   const field = (x, y) => {
-    // Count both rims, so that the edges run level across the midline.
-    const [near, far] = [x, -x].map(x => {
-      const { distance, away } = nearest(loop, x, y);
-      return distance - (away[1] > 0 ? lerp(side, above, away[1] ** 2) : lerp(side, below, away[1] ** 2));
-    });
+    // Count both rims, so that the edges run level across the midline. From
+    // farther out the other one does not count.
+    const near = off(x, y), both = x + nasal - widest > near + round ? near : blend(near, x ? off(-x, y) : near, round);
     const u = (x / nasal) ** 2;
     const band = max(y - high + archTop * u, low - archLow * u - y, x - nasal - 2);
-    return blend(blend(blend(near, far, fillet * scale), band, fillet * scale), arm(x, y), fillet * scale);
+    return blend(blend(both, band, round), arm(x, y), round);
   };
-  function* cross(from, step) {
-    let y = from;
-    for (let n = 1; field(0, y) > 0; n++) {
-      if (n % 128 === 0) yield;
-      y += step;
-    }
+  // Go on by small steps, many at once while the edge is far away.
+  function cross(y, step) {
+    for (let d; (d = field(0, y)) > 0;) for (let n = max(d / .08, 1) | 0; n--;) y += step;
     return y;
   }
-  const top = yield* cross(high + 12, -.02);
-  yield;
-  const bottom = yield* cross(low - 12, .02);
+  const top = cross(high + 12, -.02), bottom = cross(low - 12, .02);
   yield;
   const path = yield* walk(field, { at: [0, top], normal: [0, 1] }, x => x < .6);
   path.push({ at: [0, bottom], normal: [0, -1] });
@@ -516,10 +522,7 @@ function* tortoise() {
     const warm = smoothstep(v, .02, .38), dark = smoothstep(v, .3, .8);
     pixels.set([[255, 168, 60], [244, 122, 42], [222, 98, 36]].map(([a, b, c]) => lerp(lerp(a, b, warm), c, dark)).concat(255), 4 * i);
   });
-  const map = new DataTexture(pixels, size, size);
-  Object.assign(map, { name: 'Tortoise', wrapS: RepeatWrapping, wrapT: RepeatWrapping, magFilter: LinearFilter,
-    minFilter: LinearMipmapLinearFilter, generateMipmaps: true, colorSpace: SRGBColorSpace, anisotropy: 4, needsUpdate: true });
-  return map;
+  return repeating('Tortoise', pixels, size, { colorSpace: SRGBColorSpace });
 }
 
 // `pattern` is the cut of the acetate: polished and solid, mottled like

@@ -3,9 +3,10 @@
 // Bag shapes are in millimetres: x across the back panel, y up from its top
 // edge and z away from the wearer. Everything on the body is in metres.
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter,
-  MathUtils, Matrix4, MeshStandardMaterial, Quaternion, RepeatWrapping, Uint16BufferAttribute, Vector3,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry,
+  MathUtils, Matrix4, MeshStandardMaterial, Quaternion, Uint16BufferAttribute, Vector3,
 } from 'three';
+import { repeating } from '../shared/repeating.mjs';
 import { bindGarment, fittedPositions } from '../garment.mjs';
 import { DEG, Y, worldPoint } from '../math.mjs';
 import { motionStates, wornLevels } from '../shared/cloth.mjs';
@@ -73,14 +74,7 @@ function swatch(name) {
       pixels[4 * (x + y * texels) + 3] = 255;
     }
   }
-  const map = new DataTexture(swatches[name], texels, texels);
-  map.name = name[0].toUpperCase() + name.slice(1);
-  map.wrapS = map.wrapT = RepeatWrapping;
-  map.magFilter = LinearFilter;
-  map.minFilter = LinearMipmapLinearFilter;
-  map.anisotropy = 4;
-  map.generateMipmaps = map.needsUpdate = true;
-  return map;
+  return repeating(name[0].toUpperCase() + name.slice(1), swatches[name], texels);
 }
 
 const brass = { color: gold, metalness: .9, roughness: .27 }, nickel = { color: '#8f9193', metalness: .95, roughness: .32 };

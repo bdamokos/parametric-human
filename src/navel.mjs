@@ -9,6 +9,7 @@
 // (Delpierre et al. 2012, Ann Chir Plast Esthet 57:14).
 import { Color, MathUtils, Vector3 } from 'three';
 import { contract } from './contract.mjs';
+import { split } from './detail.mjs';
 import { fittedPositions } from './garment.mjs';
 import { plain } from './geometry.mjs';
 import { finite } from './math.mjs';
@@ -318,20 +319,9 @@ function filmFaces({ sourceIndex, sourceEdges, sourceVertexCount }, inside) {
     if (edges.some(e => parts(...e))) for (const e of edges) if (all.has(key(...e))) middles.set(key(...e), all.get(key(...e)));
   }
   const add = (a, b, c) => {
-    let ab = middles.get(key(a, b)), bc = middles.get(key(b, c)), ca = middles.get(key(c, a));
-    const parts = !!ab + !!bc + !!ca;
-    if (!parts) return void out.push(a, b, c);
-    while (!ab || parts === 2 && !bc) [a, b, c, ab, bc, ca] = [b, c, a, bc, ca, ab];
-    add(a, ab, parts === 3 ? ca : c);
-    if (parts === 1) add(ab, b, c);
-    else if (parts === 2) {
-      add(ab, bc, c);
-      add(ab, b, bc);
-    } else {
-      add(ab, b, bc);
-      add(ca, bc, c);
-      add(ab, bc, ca);
-    }
+    const middle = [[a, b], [b, c], [c, a]].map(e => middles.get(key(...e)));
+    if (middle.some(Boolean)) split(a, b, c, ...middle, add);
+    else out.push(a, b, c);
   };
   for (let k = 0; k < sourceIndex.count; k += 3) add(sourceIndex.getX(k), sourceIndex.getX(k + 1), sourceIndex.getX(k + 2));
   return Uint32Array.from(out);

@@ -1,9 +1,10 @@
 // Full, wet gums on one figure: the finer sheet, its new margin, how it meets the
 // light and how it reddens the enamel beside it.
 import { Color, Matrix4 } from 'three';
+import { samePlace } from '../../geometry.mjs';
 import { evenRow, fitted, ownColour, ownMesh, write } from '../fitted.mjs';
 import { readCrowns } from './crowns.mjs';
-import { fitGums, normalsOf, samePlace, smooth, zoneAt } from './gums.mjs';
+import { fitGums, normalsOf, smooth, zoneAt } from './gums.mjs';
 import { refineGums } from './refine.mjs';
 import { nearGums } from './shade.mjs';
 

@@ -4,9 +4,10 @@
 // Bracelets and straps are drawn flat (along, across, out) and bent onto a
 // taut path around the measured wrist.
 import {
-  BufferGeometry, CatmullRomCurve3, Color, DataTexture, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter,
-  MathUtils, Matrix4, Path, RepeatWrapping, Shape, ShapeGeometry, Vector2, Vector3,
+  BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute,
+  MathUtils, Matrix4, Path, Shape, ShapeGeometry, Vector2, Vector3,
 } from 'three';
+import { repeating } from '../shared/repeating.mjs';
 import { lattice } from '../shared/raster.mjs';
 import { generator } from '../strands.mjs';
 import { clock, count, part, point, tau, turning } from './kit.mjs';
@@ -180,10 +181,6 @@ function numeral(value, size, weight = .16) {
 
 // Pixels are baked once; every draw wraps them in textures of its own.
 const baked = new Map();
-function image(name, size, data) {
-  return Object.assign(new DataTexture(data, size, size), { name, wrapS: RepeatWrapping, wrapT: RepeatWrapping, magFilter: LinearFilter,
-    minFilter: LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
-}
 // A tileable height field as a tint and a normal map. `field()` returns the
 // height at (u, v) from 0 to 1; `depth` scales its slopes, `tone` its shading.
 function relief(name, size, field, { depth = 1, tone = .15 } = {}) {
@@ -201,7 +198,7 @@ function relief(name, size, field, { depth = 1, tone = .15 } = {}) {
     baked.set(key, [tint, normal]);
   }
   const [tint, normal] = baked.get(key);
-  return { map: image(name, size, tint), normalMap: image(name + ' relief', size, normal) };
+  return { map: repeating(name, tint, size), normalMap: repeating(name + ' relief', normal, size) };
 }
 // Hairline brushing: fine scratches along u that break and restart.
 const brushing = size => {
