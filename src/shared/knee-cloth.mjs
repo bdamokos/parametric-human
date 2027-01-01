@@ -3,7 +3,7 @@
 import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
 import { fittedPositions, guests } from '../garment.mjs';
 import { plain } from '../geometry.mjs';
-import { shareGeometry } from './own-geometry.mjs';
+import { guestGeometry } from './guest-geometry.mjs';
 
 // How far over the skin cloth goes along with it in full, and from where on not at all.
 const CLOSE = [.02, .05];
@@ -19,12 +19,10 @@ export function kneeCloth(figure) {
     }
     const own = { stitches, geometry: source };
     if (!stitches.length) return own;
-    // The geometry of the page can be on other figures too.
-    const geometry = own.geometry = mesh.geometry = shareGeometry(source);
+    const geometry = own.geometry = guestGeometry(mesh);
     own.points = plain(position);
     geometry.attributes.position = new Float32BufferAttribute(own.points, 3);
     if (normal) geometry.attributes.normal = new Float32BufferAttribute(own.light = plain(normal), 3);
-    source.addEventListener('dispose', () => geometry.dispose());
     return own;
   }
   // `moved` says that the legs have a new shape, or only garments that came since are fitted.
