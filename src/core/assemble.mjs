@@ -309,7 +309,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     // A wink on top of a blink must not push the lid past closed.
     for (const name of ['blink_l', 'blink_r']) if (frame[name]) frame[name] = Math.min(frame[name], 1 - (frame.blink ?? 0));
     for (const { id, run } of uneven) frame = run(frame, states.get(id));
-    for (const hook of installed) if (hook.express) frame = hook.express(frame, entry);
+    for (const hook of installed) if (hook.express) frame = hook.express(frame, entry, still);
     return frame;
   }
   // For whoever turns the joints after a pose, as between two clips.
