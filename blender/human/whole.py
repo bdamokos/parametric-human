@@ -10,7 +10,6 @@ y back and z up from the point halfway between the eyes.
 """
 import numpy as np
 
-from .rounded import poses as round_lips
 from .sculpt import poses
 
 SMILE = {'expr_smile_duchenne': 1.}
@@ -151,7 +150,7 @@ def turns(face, smile, laugh):
 
 
 def draw(source, rest, start, eyes, chart, expression, bite, swing, scale, size=1., patches=()):
-    """Replace the smiles and, where the lips are finer, the rounded lips, add the laugh, and return the normals of the felt smile
+    """Replace the smiles, add the laugh, and return the normals of the felt smile
     and the laugh for the vertices of the body. The smiles are designed on the face
     `start` and lead there from `rest`. `bite` holds the points of the upper and the lower
     teeth and gums, `swing(weights, points)` moves the lower ones, and `size` is
@@ -178,8 +177,6 @@ def draw(source, rest, start, eyes, chart, expression, bite, swing, scale, size=
     face.fine = 'cheeks' in patches
     smile, laugh, polite = design(face)
     made = targets(face, smile, laugh, polite)
-    if 'lips' in patches:
-        made.update(round_lips(face))
     for name, move in made.items():
         whole = np.zeros_like(rest)
         whole[source.body[ids]] = move/mm

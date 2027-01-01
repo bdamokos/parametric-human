@@ -57,7 +57,7 @@ GitHub builds the figures for free in a fork of this repository:
 - [Brows and lashes](../blender/human/features.py) follow the fitted head and expression targets.
 - The [mouth](mouth.md) is procedural: [`teeth.py`](../blender/human/teeth.py), [`tongue.py`](../blender/human/tongue.py) and [`oral.py`](../blender/human/oral.py) place it behind the lips, and [`oral_maps.py`](../blender/human/oral_maps.py) paints it. [`lips.py`](../blender/human/lips.py) lays a chart around the mouth, shapes the lips on it and stores it as the second UV set.
 - [`sculpt.py`](../blender/human/sculpt.py) models the smiles and the laugh as finished faces: a table says where each part goes, the lips lie on the teeth, and the skin between bends as little as it can. [`whole.py`](../blender/human/whole.py) takes away what the runtime adds and stores the rest as targets.
-- [`finer.py`](../blender/human/finer.py) splits faces at the lips, cheeks and nostrils of the finished resting body. New points go to the end of the list, and each is a fixed mix of old ones that carries every target along. Joints, weights and LOD1 come from the body without them. On the finer skin [`rounded.py`](../blender/human/rounded.py) models "oo" and "o" and [`nostrils.py`](../blender/human/nostrils.py) the way up into the nose.
+- [`finer.py`](../blender/human/finer.py) splits faces at the lips, cheeks and nostrils of the finished resting body. New points go to the end of the list, and each is a fixed mix of old ones that carries every target along. Joints, weights and LOD1 come from the body without them. On the finer skin [`nostrils.py`](../blender/human/nostrils.py) models the way up into the nose.
 
 ## Verification
 
