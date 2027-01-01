@@ -24,13 +24,14 @@ const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
 // is in the way of hands before the lap, and from mid-pregnancy the belly is in
 // the way of hands folded or clasped in front. Both folded arms and a hand on the hip fling
 // a cape open. On the hip, the elbow crumples the sleeve of an abaya and comes out of that
-// of a man's kimono. These wait to be asked for there.
+// of a man's kimono, and the wide sleeve of a woman's kimono can open in the crook of a
+// folded arm. These wait to be asked for there.
 function choices(human) {
   const { recipe, skeleton } = human, big = pregnancyOf(skeleton) >= 20;
   const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
   const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/), cape = has(/^wheelchair_cape$/), { pockets } = createPocketHands(human);
-  const kimono = recipe.wardrobe?.find(item => (item.id ?? item) === 'kimono'), men = kimono && (kimono.style ?? (human.meta?.family === 'male' ? 'men' : 'women')) === 'men';
-  return { crossed: big || cape ? 0 : 3, clasp: front || big ? 0 : 1.5, wrist: front ? 0 : 1, hip: cape || men || has(/^abaya$/) ? 0 : .4, pocket: !pockets('left').length || !pockets('right').length ? 0 : has(trousers) && !coat ? 3.5 : 2, strap: bag ? 4 : 0 };
+  const kimono = recipe.wardrobe?.find(item => (item.id ?? item) === 'kimono'), cut = kimono && (kimono.style ?? (human.meta?.family === 'male' ? 'men' : 'women'));
+  return { crossed: big || cape || cut === 'women' ? 0 : 3, clasp: front || big ? 0 : 1.5, wrist: front ? 0 : 1, hip: cape || cut === 'men' || has(/^abaya$/) ? 0 : .4, pocket: !pockets('left').length || !pockets('right').length ? 0 : has(trousers) && !coat ? 3.5 : 2, strap: bag ? 4 : 0 };
 }
 
 // One of the ways to do it. Two thirds of all people take the first.

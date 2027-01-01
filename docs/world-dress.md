@@ -62,9 +62,11 @@ Cut in straight lengths from one narrow bolt, with sleeves that hang down as bag
 
 `color` dyes the cloth and `obi` the sash.
 
+People who stand about put a hand on the hip in a woman’s kimono and fold their arms in a man’s. The other way round they do it only [by name](life.md#ordinary-ways-to-stand): folded tightly, or with the elbow far out, an arm can show through the sleeve.
+
 ## Abaya
 
-A loose robe that some Muslim women wear over their clothes when they go out, in the Gulf usually black. This is the shoulder abaya with sleeves that widen towards the hand, closed in front. It can be worn with a headscarf, which is an accessory of its own: [`hijab`](accessories.md#with-hair). `trim` colours the thread along the front and the sleeves.
+A loose robe that some Muslim women wear over their clothes when they go out, in the Gulf usually black. This is the shoulder abaya with sleeves that widen towards the hand, closed in front. It can be worn with a headscarf, which is an accessory of its own: [`hijab`](accessories.md#with-hair). `trim` colours the thread along the front and the sleeves. People fold their arms in it, and put a hand on the hip only [by name](life.md#ordinary-ways-to-stand), because that crumples the sleeve.
 
 ## Kilt
 
