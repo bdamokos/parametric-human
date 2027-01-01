@@ -83,7 +83,7 @@ When the mood changes, a smile takes two seconds to leave the face. A startle, f
 ## Sources
 
 - [Du and others (2014)](https://doi.org/10.1073/pnas.1322355111) coded the faces of 230 people and found a mixture of muscle movements of its own for each of 21 emotions. Which targets stand for them here, and how strongly, is our own choice.
-- [Guo and others (2018)](https://doi.org/10.3389/fpsyg.2018.00202) timed the smiles of 400 people. The mouth took 0.9 to 1.2 s to arrive at a genuine smile and 0.6 s at a posed one, by two ways of measuring, with wide differences between people. `warm_affection` takes 1.35 s here, `contentment` 2.1 s. The timing of the other scores is our own choice.
+- [Guo and others (2018)](https://doi.org/10.3389/fpsyg.2018.00202) timed the smiles of 400 people. The mouth took 0.9 to 1.2 s to arrive at a genuine smile and 0.6 s at a posed one, by two ways of measuring, with wide differences between people. `warm_affection` takes 1.35 s here, `contentment` 1.5 s. The timing of the other scores is our own choice.
 
 ## What the solver drives
 

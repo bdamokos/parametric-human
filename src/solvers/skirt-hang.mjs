@@ -13,8 +13,9 @@ const out = Array.from({ length: around }, (_, k) => [sin(k * angle - PI), cos(k
 // A thigh gets thinner toward the knee, with the quads ahead of the bone. A calf
 // has its belly behind the shin.
 const upper = [.42, .6, .8, 1], lower = [.12, .3, .55, .8, 1];
-// A foot in its shoe goes on from the ankle to the toes and to the heel.
-const feet = [{ t: .45, r: .046 }, { t: 1, r: .047 }, { t: 1, r: .055, heel: true }];
+// A foot in its shoe goes on from the ankle to the toes and to the heel. The net has a column every 6 cm or so
+// around a wide hem and cuts the corner over the toes, so these get a centimetre more.
+const feet = [{ t: .45, r: .046 }, { t: 1, r: .056 }, { t: 1, r: .055, heel: true }];
 function limbs({ thick, cap, calf }) {
   return [
     ...upper.map(t => {

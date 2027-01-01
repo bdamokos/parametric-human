@@ -5,7 +5,7 @@
 // function of time.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { nearestHand } from '../shared/hand-library.mjs';
-import { handSkin, poseSkin } from '../shared/hand-contact.mjs';
+import { handSkin, overlap, poseSkin } from '../shared/hand-contact.mjs';
 import { handModel, namedAngles } from '../shared/hand-model.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { finish as finished } from '../shared/pose-grid.mjs';
@@ -27,7 +27,7 @@ const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 const turn = (a, b, t) => new Quaternion().fromArray(a).slerp(new Quaternion().fromArray(b), t).toArray();
 const smooth = u => { u = max(0, min(1, u)); return u * u * (3 - 2 * u); };
 const words = { left: 'right', right: 'left' };
-const nodes = 5, farthest = .09;
+const nodes = 5, farthest = .09, widest = .14;
 const bow = t => 16 * (t * (1 - t)) ** 2;
 
 // A signer's mouth has to be read, so it always moves in full.
@@ -80,7 +80,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
   expectOptions(others, ['dominant', 'touch'], 'option');
   if (!(dominant in words)) throw new RangeError('Expected left or right as the dominant hand');
   const { skeleton } = figure, hands = { strong: dominant, weak: words[dominant] }, bone = { strong: 'hand_' + dominant[0], weak: 'hand_' + words[dominant][0] };
-  const shapes = new Map(), known = new Map(), ways = new Map(), detours = new Map();
+  const shapes = new Map(), known = new Map(), ways = new Map(), apart = new WeakMap(), rests = {}, detours = new Map();
 
   function shapeOf(role, name) {
     const key = role + ' ' + (typeof name === 'string' ? name : JSON.stringify(name));
@@ -191,10 +191,27 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
     if (!ways.has(key)) ways.set(key, planHandTransition(skeleton, hands[role], a.shape, b.shape, { brief: true }));
     return ways.get(key);
   }
+  // Letters touch, and that moves their fingers a little from the bare shapes. Where
+  // this brings two fingers into each other on the way, the letters get a way of their own.
   function fingers(role, a, b) {
-    if (a.shape === b.shape) return u => mix(a.spec.digits, b.spec.digits, jerk(u));
-    const way = wayOf(role, a, b), from = way.at(0), to = way.at(1), last = b.spec?.digits ?? to;
-    return u => { const now = way.at(u), s = jerk(u); return now.map((x, i) => x + (1 - s) * (a.spec.digits[i] - from[i]) + s * (last[i] - to[i])); };
+    if (a.shape === b.shape) return { length: 0, at: u => mix(a.spec.digits, b.spec.digits, jerk(u)) };
+    if (!apart.has(a)) apart.set(a, new Map());
+    const found = apart.get(a);
+    if (!found.has(b)) {
+      const between = way => {
+        const from = way.at(0), to = way.at(1), last = b.spec?.digits ?? to;
+        return { length: way.length, at: u => { const now = way.at(u), s = jerk(u); return now.map((x, i) => x + (1 - s) * (a.spec.digits[i] - from[i]) + s * (last[i] - to[i])); } };
+      };
+      const skin = handSkin(skeleton, hands[role]), depth = values => overlap(skin, values).digits, deepest = ({ at }) => max(...Array.from({ length: 31 }, (_, i) => depth(at((i + 1) / 32))));
+      let way = between(wayOf(role, a, b));
+      const deep = deepest(way);
+      if (deep > max(depth(way.at(0)), depth(way.at(1))) + .0008) {
+        const own = between(planHandTransition(skeleton, hands[role], { ...a.shape, values: a.spec.digits }, { ...b.shape, values: Float64Array.from(way.at(1)) }, { brief: true }));
+        if (deepest(own) < deep) way = own;
+      }
+      found.set(b, way);
+    }
+    return found.get(b);
   }
 
   // Where a station lies in a frame that two stations share.
@@ -205,12 +222,13 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
     return new Vector3(...key.up).applyQuaternion(from.invert()).applyQuaternion(to);
   };
 
-  // Metres off the straight way at a point of it, through nodes with even spaces.
+  // Metres off the straight way at a point of it, through nodes with even spaces. It
+  // starts and ends at rest, or the hand jolts as it leaves a letter.
   const straight = () => Array.from({ length: nodes }, () => [0, 0, 0]);
   function around(detour, u) {
     const x = max(0, min(1, u)) * (nodes + 1), i = min(nodes, Math.floor(x)), t = x - i, [p, q, r, w] = [i - 2, i - 1, i, i + 1].map(k => detour[k] ?? [0, 0, 0]);
     return q.map((value, k) => {
-      const m = .5 * (r[k] - p[k]), n = .5 * (w[k] - value), d = r[k] - value;
+      const m = i ? .5 * (r[k] - p[k]) : 0, n = i < nodes ? .5 * (w[k] - value) : 0, d = r[k] - value;
       return value + t * (m + t * (3 * d - 2 * m - n + t * (m + n - 2 * d)));
     });
   }
@@ -229,7 +247,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
   // One hand on its way between two stations.
   function travel(role, a, b, height) {
     const frame = shared(a, b), from = seen(a, frame), to = seen(b, frame);
-    const leave = upIn(a, frame), arrive = upIn(b, frame), digits = fingers(role, a, b), detour = straight();
+    const leave = upIn(a, frame), arrive = upIn(b, frame), { at: digits } = fingers(role, a, b), detour = straight();
     const distance = hypot(...from.position.map((x, i) => x - to.position[i]));
     return {
       a, b, frame, detour, leave, arrive, distance, height,
@@ -340,6 +358,13 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
       raise ??= max(.85, 1.3 * up);
       lower ??= max(.85, 1.2 * down);
     }
+    // The ways of the fingers, one at a time: a new one takes a while.
+    for (let i = 1; i < items.length; i++) for (const role of ['strong', 'weak']) {
+      const [a, b] = [items[i - 1].posture[role], items[i].posture[role]];
+      if (!a || !b) continue;
+      fingers(role, a.at(-1), b[0]);
+      yield;
+    }
     items.forEach(({ posture: now, hold: still, reach, pause = 0, label, slid = false }, i) => {
       const before = stations.at(-1);
       let travelTime = i ? reach : raise;
@@ -348,7 +373,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
         travelTime = max(reach, ...['strong', 'weak'].map(role => {
           const [a, b] = [before.posture, now].map(({ [role]: keys }, i) => keys && seen(keys.at(i - 1), 'spine_03'));
           if (!a || !b) return 0;
-          const [from, to] = [before.posture[role].at(-1), now[role][0]], shaped = from.shape === to.shape ? 0 : peak * wayOf(role, from, to).length / (ready * nimble * pace);
+          const shaped = peak * fingers(role, before.posture[role].at(-1), now[role][0]).length / (ready * nimble * pace);
           return max(shaped, timeFor(new Vector3(...a.position), new Vector3(...b.position), new Quaternion(...a.quaternion).angleTo(new Quaternion(...b.quaternion)), role === 'weak' ? overturn : lever)) / (role === 'weak' ? early : 1);
         })) + pause;
       }
@@ -379,7 +404,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
     const arrives = alone(start, first.start, first.posture.strong[0], first.posture.strong[0].spec.frame), leaves = alone(last.end, end, last.posture.strong.at(-1), 'spine_03');
     // Then the fingers let go of the last letter, as soon as they are off what they touch.
     const lets = Object.fromEntries(Object.entries(tracks).filter(([, track]) => track.length).map(([role, track]) => {
-      const key = track.at(-1).keys.at(-1), touches = tracks.weak.length || key.asked.place && !key.asked.by, open = fingers(role, key, { shape: loose(role) });
+      const key = track.at(-1).keys.at(-1), touches = tracks.weak.length || key.asked.place && !key.asked.by, { at: open } = fingers(role, key, rests[role] ??= { shape: loose(role) });
       return [role, u => open(max(0, min(1, (u - (touches ? .3 : .04)) / .6)))];
     }));
     // The hand that comes to lie on top goes up first.
@@ -488,7 +513,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
     if (!place) return way.detour;
     const n = new Vector3(), toFrame = new Quaternion(), up = new Vector3();
     // Looks for every node. A hand on a long way passes a finger in a moment.
-    let per = end ? 8 : 4, last = per * (nodes + 1) - 1, looks = 0, stands;
+    let per = end ? 8 : 4, last = per * (nodes + 1) - 1, looks = 0, stands, room = farthest;
     // The skin of the base hand is read once for every shape that it takes.
     const grounds = new Map(), skin = handSkin(skeleton, hands.strong), base = handSkin(skeleton, hands.weak), at = { p: new Vector3(), q: new Quaternion() }, m = new Matrix4();
     function ground(weak) {
@@ -541,7 +566,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
           const i = (k + 1) / per - 1, near = Number.isInteger(i) ? [[i - 1, .5], [i, 1], [i + 1, .5]] : [[Math.floor(i), .8], [Math.ceil(i), .8]];
           for (const [node, share] of near) if (way.detour[node]) {
             const moved = way.detour[node].map((x, c) => x + share * (depth + .001) * n.getComponent(c));
-            way.detour[node] = moved.map(x => x * min(1, farthest / hypot(...moved)));
+            way.detour[node] = moved.map(x => x * min(1, room / hypot(...moved)));
             for (let around = per * node; around <= per * (node + 2) - 2; around++) next.add(around);
           }
         }
@@ -580,19 +605,23 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
       const first = new Vector3(0, 1, 0).addScaledVector(across, -across.y).normalize(), second = across.clone().cross(first);
       for (let i = 0; i < 6; i++) sides.push(first.clone().multiplyScalar(Math.cos(i * Math.PI / 3)).addScaledVector(second, Math.sin(i * Math.PI / 3)));
     }
-    let best = { detour: taken(), cost: yield* price(Infinity) }, even = null;
-    for (const high of [.04, .07, .1]) {
-      for (const side of sides) {
+    let best = { detour: taken(), cost: yield* price(Infinity) };
+    // From the palm of a hand to its back it often takes a wide bow to pass all fingers.
+    for (const highs of [[.04, .07, .1], [widest]]) {
+      let even = null;
+      for (const high of highs) for (const side of sides) {
         set([.6, .95, 1, .95, .6].map(share => side.toArray().map(x => x * share * high)));
         const cost = yield* price(even?.cost ?? Infinity);
         if (cost < (even?.cost ?? Infinity)) even = { detour: taken(), cost };
       }
+      set(even.detour);
+      yield* push(5);
+      const cost = yield* price(best.cost);
+      if (cost < best.cost) best = { detour: taken(), cost };
+      set(best.detour);
+      if (best.cost - bends() < .02) break;
+      room = widest;
     }
-    set(even.detour);
-    yield* push(5);
-    const cost = yield* price(best.cost);
-    if (cost < best.cost) best = { detour: taken(), cost };
-    set(best.detour);
     return yield* finish();
   }
 

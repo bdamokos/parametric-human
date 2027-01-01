@@ -5,6 +5,7 @@ import { Triangle, Vector3 } from 'three';
 import { createHelperDriver } from './helpers.mjs';
 import { heldSleeves } from './held-sleeve.mjs';
 import { blendInto, layerContact, paletteOf } from './layers.mjs';
+import { onOwnCloth } from './own-geometry.mjs';
 import { asking, finish, incomplete, together, unsolved } from './pose-grid.mjs';
 
 // `enableWardrobeStyling` puts in here what holds flaps and bands stiff, see `stays.mjs`.
@@ -169,13 +170,13 @@ export function registerMotion(figure, clothes) {
   const layers = figure.form.clothesFitted ? fitted : layerContact(figure, panels);
   let own = null;
   // `dressed` says whether there is anything that folds or swings.
-  const state = { panels, controls: {}, owner: null, layers, get dressed() { return clothes.size > 0 || panels.length > 0; }, level: () => shownLevel(figure), busy: () => busy > 0, tread, following, follow: level => quietly(() => finish(following(level))), sit, ahead, back, quietly, pause() {}, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null, floor: null, over: null,
+  const state = { panels, controls: {}, owner: null, layers, get dressed() { return clothes.size > 0 || panels.length > 0; }, level: () => shownLevel(figure), busy: () => busy > 0, following, follow: level => quietly(() => finish(following(level))), sit, ahead, back, quietly, pause() {}, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null, floor: null, over: null,
     // Loose cloth lies on what swings, so it is laid once that has swung.
     laidOver(level) { for (const { sleeves } of clothes) sleeves?.over?.(level); } };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
-  wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut, quietly, fine: () => ['still', 'film'].includes(figure.level?.name) });
+  wornLevels.set(skeleton, { lod: figure.lod, cut: layers.cut, quietly, reading, fine: () => ['still', 'film'].includes(figure.level?.name) });
   const jointDriven = () => figure.level?.parts.motion === 'joints';
 
   // The built-in clothes fold on the level that is read or displayed. The other
@@ -264,10 +265,16 @@ export function registerMotion(figure, clothes) {
   const trunk = watch(trunkBone), arms = watch(armBone);
   // Whoever reads the shape of a garment gets it as it lies in the pose, on
   // either level. The one that is not on display folds when it is first read.
-  let busy = 0;
-  function quietly(work) {
+  let busy = 0, folding = false;
+  function reading(work) {
     busy++;
     try { return work(); } finally { busy--; }
+  }
+  // The same for whoever may fold the clothes, on the cloth itself.
+  function quietly(work) {
+    if (folding) return reading(work);
+    folding = true;
+    try { return onOwnCloth(new Set(figure.lod.flat()), () => reading(work)); } finally { folding = false; }
   }
   function guard() {
     const [near, far] = figure.lod;
@@ -285,7 +292,7 @@ export function registerMotion(figure, clothes) {
       }
     }
   }
-  // Shoes bend with the toes, also where the clothes stay as they were laid or come from a bake.
+  // Shoes bend with the toes, also where the other clothes stay as they are.
   function tread() { for (const hook of clothes) hook.tread?.(); }
   // A solver can move the bones after the pose. Bring the clothes up to date. It
   // runs quietly: a read halfway through would lay the clothes again and leave
@@ -459,7 +466,6 @@ export function registerMotion(figure, clothes) {
   return {
     quietly,
     guard,
-    tread,
     // `pockets` of a pose. createPocketHands takes it up once it has been called.
     // Clothes that move with the joints alone stay `shut`.
     reach(pockets, shut) {

@@ -112,7 +112,14 @@ function besideArm(human, line, side) {
 for (const sex of ['male', 'female']) test(`a backpack goes on with one arm after the other through its straps, ${sex}`, { skip }, async () => {
   const human = await dressed(sex, { age: 38, wardrobe: ['western_shirt', 'chinos'], accessories: ['backpack'] });
   human.setPose({});
-  const still = strapsOf(human), plan = planHabit(human, { habit: 'backpack_on' }), { straps } = bagOf(human), half = straps.length / 2;
+  // Every full pose lays the clothes anew, and a plan that asks for hundreds takes a minute.
+  const { setPose } = human;
+  let poses = 0;
+  human.setPose = (...all) => { poses++; return setPose.apply(human, all); };
+  const still = strapsOf(human), plan = planHabit(human, { habit: 'backpack_on' });
+  human.setPose = setPose;
+  assert.ok(poses < 40, `the plan posed the clothed figure ${poses} times`);
+  const { straps } = bagOf(human), half = straps.length / 2;
   // The padded strap and the webbing below it, up to the bag.
   const through = side => { const [pad, , tail] = straps.slice(side === 'l' ? 0 : half); return threads(human, [...line(pad), ...line(tail).slice(8)], arm(side)); };
   const seen = Array.from({ length: 25 }, (_, i) => { plan.show(i / 24 * plan.duration); human.root.updateMatrixWorld(true); return [through('l'), through('r')]; });

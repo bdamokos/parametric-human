@@ -263,6 +263,22 @@ test('the arm that lets go of a pushed lever comes down without a jerk', { skip:
   assert.ok(fastest < 4, `the elbow moves at ${fastest.toFixed(1)} m/s`);
 });
 
+// With the forearm square to the leaf the hand once spun on its heel and back within a few frames.
+test('the second palm lands on a pushed leaf without a spin', { skip: !female || !existsSync(female) }, async t => {
+  const human = assembleHuman(await loadHuman(female), figures.female);
+  t.after(() => human.dispose());
+  const plan = planDoor(human, { door: { width: .95, opens: 'push', hingeSide: 'left', handle: { type: 'lever' } } }), { swap } = plan.events;
+  const palm = human.skeleton.getBoneByName('hand_' + plan.leafHand[0]), rate = 240;
+  let last, fastest = 0;
+  for (let s = swap; s < swap + .8; s += 1 / rate) {
+    evaluateDoor(human, plan, s);
+    const now = palm.getWorldQuaternion(new Quaternion());
+    if (last) fastest = Math.max(fastest, now.angleTo(last) * 180 / Math.PI);
+    last = now;
+  }
+  assert.ok(fastest < 8, `the hand turns ${fastest.toFixed(1)} degrees in 1/${rate} s`);
+});
+
 const male = folder && join(folder, 'male_base.glb');
 test('an older figure pulls a bar on a standard door', { skip: !male || !existsSync(male) }, async t => {
   const human = assembleHuman(await loadHuman(male), { age: 71, wardrobe: ['oxford_shirt', 'chinos', 'penny_loafer'] });

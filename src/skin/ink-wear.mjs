@@ -2,23 +2,20 @@
 // grains that laser sessions leave, and the skin of the first weeks.
 import { finish } from '../shared/pose-grid.mjs';
 import { smooth } from './chart.mjs';
+import { hash } from './noise.mjs';
 
 const { ceil, cos, exp, floor, hypot, log, max, min, PI, round, sin } = Math;
 const clamp = x => max(0, min(1, x));
 
 // ------------------------------------------------------------------ Noise
 
-const hash = (x, y, seed) => {
-  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177);
-  h = Math.imul(h ^ h >>> 13, 1103515245);
-  return ((h ^ h >>> 16) >>> 0) / 4294967296;
-};
+const share = (x, y, seed) => (hash(x, y, seed) + 1) / 2;
 // Gradient noise (Perlin 2002, "Improving noise"), about -1 to 1.
 // It repeats after `tile` steps, when a tile asks for that.
 function noise(x, y, seed, tile = 0) {
   const a = floor(x), b = floor(y), p = x - a, q = y - b, u = p * p * p * (p * (6 * p - 15) + 10), v = q * q * q * (q * (6 * q - 15) + 10);
   const at = (i, j) => {
-    const turn = 2 * PI * (tile ? hash((a + i) % tile, (b + j) % tile, seed) : hash(a + i, b + j, seed));
+    const turn = 2 * PI * (tile ? share((a + i) % tile, (b + j) % tile, seed) : share(a + i, b + j, seed));
     return cos(turn) * (p - i) + sin(turn) * (q - j);
   };
   const low = at(0, 0) + u * (at(1, 0) - at(0, 0)), high = at(0, 1) + u * (at(1, 1) - at(0, 1));

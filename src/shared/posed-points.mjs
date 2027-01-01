@@ -49,7 +49,7 @@ export function skinner(mesh, ids, fitted) {
   let shape = null, groups = null, stale = true;
   const read = () => {
     if (fitted) return;
-    const position = worn ? worn.quietly(positions) : positions();
+    const position = worn ? worn.reading(positions) : positions();
     const now = mesh.morphTargetInfluences ?? [], morphs = now.some(Boolean);
     if (morphs && shape?.position === position && shape.version === position.version &&
       shape.weights.length === now.length && shape.weights.every((v, i) => v === now[i])) return;

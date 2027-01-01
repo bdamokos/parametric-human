@@ -325,6 +325,30 @@ test('a hand that waited for the other arm does not whip', t => {
   hurries(human, errands[0]);
 });
 
+// A hand that turns over by more than half a circle on its way. The arm jumped by
+// 11 degrees as it arrived, or it unwound the whole way once the hand let go.
+test('an arm that has turned far arrives without a jump and lets go the short way', t => {
+  const human = assembleHuman(syntheticHuman()), { bones } = human, straight = x => Math.min(1, Math.max(0, x)), pose = () => human.setPose({});
+  t.after(() => human.dispose());
+  pose();
+  human.root.updateMatrixWorld(true);
+  const turned = b => b.getWorldQuaternion(new Quaternion()), rest = turned(bones.hand_l), axis = v(-.06, .55, -.99).normalize();
+  const targets = t => ({ left: { position: v(.32, .82, .2).lerp(v(.19, 1.29, .25), straight(t)), quaternion: rest.clone().multiply(new Quaternion().setFromAxisAngle(axis, -3.79 * straight(t))), weight: straight(t) * (1 - straight((t - 1.2) / .5)) } });
+  const plan = planArmMotion(human.skeleton, targets, { to: 1.8, pose });
+  let last, most = 0, way = 0;
+  for (let i = 0; i <= 432; i++) {
+    pose();
+    plan.solve(i / 240);
+    human.root.updateMatrixWorld(true);
+    const now = { turns: ['upperarm_l', 'lowerarm_l', 'hand_l'].map(name => turned(bones[name])), hand: at(bones.hand_l) };
+    if (last) most = Math.max(most, ...now.turns.map((q, k) => q.angleTo(last.turns[k]) * 180 / Math.PI));
+    if (i > 288) way += now.hand.distanceTo(last.hand);
+    last = now;
+  }
+  assert.ok(most < 7, `the arm jumps by ${most.toFixed(1)} degrees in a frame`);
+  assert.ok(way < .7, `the hand goes ${way.toFixed(2)} m on its way down`);
+});
+
 test('nonsense is refused', t => {
   const human = assembleHuman(syntheticHuman());
   t.after(() => human.dispose());

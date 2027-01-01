@@ -43,6 +43,7 @@ seated.dispose();
 ```
 
 - `seat` is a box: its `height`, `wide` from side to side and `deep` from front to back. It goes down to the floor unless you say how `thick` the seat is. For a chair with room under it give `thick: .05`: then the cloth goes in there with feet that are tucked back, and legs do not come through a long skirt. Its middle lies `ahead` (.06) of the hips, or at `x` and `z`. `yaw`, in degrees, is where its front faces, as the pose does unless you say otherwise. `floorY` is the height of the floor.
+- `seated.seat` is that box as the cloth lies on it, to draw the chair by: `x` and `z` of its middle in the world, `height`, `wide`, `deep` and `thick` in metres, and `yaw` in degrees. The joint `pelvis` is up to 1 cm further ahead than the hips, and a seat that is drawn from it comes through the skirt at its front edge.
 - `seat.back` gives the chair a backrest that cloth lies against: `true`, or `{ from, to, thick, lean, wide }`, in metres above the seat and degrees that it leans back. It rises from the hind edge of the seat. For somebody who rests against it, plan with the same place: `planSitting(human, { backrest: { lean: 8, behind: .17 } })` goes with `seat: { deep: .44, x: 0, z: .05, back: { lean: 8 } }`, where the hind edge is .17 behind the middle.
 - `solids` are other things that cloth lies on or hangs over, see [below](#cloth-over-other-things).
 - `pose` is an entry for `setPose` with the figure on that seat. Without one the figure just sits down.

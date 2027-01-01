@@ -1,12 +1,9 @@
 import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, RepeatWrapping } from 'three';
 import { finish, rows } from '../shared/pose-grid.mjs';
+import { generator } from '../shared/random.mjs';
 
 const { smoothstep, lerp, clamp } = MathUtils;
 const { PI, sin, cos, exp, abs, min, max, floor, hypot, atan2, sqrt } = Math;
-
-function randomSource(seed) {
-  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-}
 
 // Every eye reads the same two maps. The last figure to let go frees them on
 // the graphics card. The pixels of the last few wait for the next figure, since
@@ -67,7 +64,7 @@ function tiled(frequency, random) {
 // the tissue compresses as the pupil opens. Every size draws the same fibres.
 export const stroma = (width, height) => finish(drawnStroma(width, height));
 function* drawnStroma(width, height) {
-  const size = width * height, random = randomSource(90217);
+  const size = width * height, random = generator(90217);
   const sector = tiled(11, random), fan = tiled(47, random), zigzag = tiled(71, random), fine = tiled(211, random);
   const collar = u => .27 + .035 * sector(u) + .028 * zigzag(u) + .008 * fine(u);
 
@@ -191,7 +188,7 @@ export const RIM = [.76, .82], COOL = [.62, .74, .92], HAZE = .10;
 export const SPAN = 1.95;
 export const scleraMap = () => finish(whiteMap());
 export function* whiteMap() {
-  const size = 1024, random = randomSource(5471), blood = new Float32Array(size * size);
+  const size = 1024, random = generator(5471), blood = new Float32Array(size * size);
   const pixel = size / (2 * SPAN);
   function dot(x, y, r, strength) {
     const cx = (x / SPAN * .5 + .5) * size, cy = (y / SPAN * .5 + .5) * size, reach = r * pixel + 1;

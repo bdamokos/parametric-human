@@ -11,6 +11,9 @@ export function createRandom(seed) {
   };
 }
 
+// Shorter and coarser, for the places of hairs and the grain of pictures.
+export const generator = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+
 // Mix two whole numbers into a seed of their own.
 export function mixSeed(a, b) {
   let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x7f4a7c15 | 0, 0xc2b2ae35);

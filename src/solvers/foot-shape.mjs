@@ -323,22 +323,6 @@ export function hangRound(table) {
 // So is skin over the joint of the toes when they bend back: it goes some of the way to the
 // middle of its neighbours, and a little further out again so that the foot stays as big as it is.
 const ROUNDS = [.6, -.55, .6, -.55, .6, -.5];
-// The back of the heel shortens as the ankle points. Spread that loss
-// over the tendon instead of concentrating it in one row of skin weights.
-function easeHeel(table, frame, n, bend) {
-  const { moved, rest, t, bone } = table, o = 3 * n, h = rest[o + 1];
-  const share = bend * (1 - smooth(.06, .16, t[n])) * smooth(25, 50, h) * (1 - smooth(95, 125, h));
-  if (!share) return;
-  const change = share * (smooth(20, 145, h) - bone[o]);
-  const delta = k => (frame[k] - frame[k + 12]) * moved[o] + (frame[k + 3] - frame[k + 15]) * moved[o + 1]
-    + (frame[k + 6] - frame[k + 18]) * moved[o + 2] + frame[k + 9] - frame[k + 21];
-  placed(table, n);
-  undo(delta(0), delta(1), delta(2));
-  for (let k = 0; k < 3; k++) moved[o + k] += change * back[k];
-  // The tendon still spans the inside of the bend. Fill the hollow
-  // above the calcaneus, fading across the two sides of the ankle.
-  moved[o + 2] -= share * 6 * bell((h - 81) / 18) * (1 - smooth(.025, .115, t[n]));
-}
 
 // How far the foot points down from its shin, in degrees past the few of somebody who stands.
 function pointing(frame) {
@@ -347,7 +331,7 @@ function pointing(frame) {
 }
 
 export function roundOff(table, give, bent) {
-  const { frame, moved, whose, near, from, round, t: at, count, turns, turning } = table, pointed = pointing(frame), [folded, eased] = [bent, pointed].map(angle => sin(clamp(angle, 0, 60) * RAD));
+  const { frame, moved, whose, near, from, round, count, turns, turning } = table, [folded, eased] = [bent, pointing(frame)].map(angle => sin(clamp(angle, 0, 60) * RAD));
   if (!near) return;
   const free = [0, 1].map(k => clamp(-give[k] / (THICK[PADS[k]] * PRESSED))), share = table.share ??= new Float64Array(count), even = table.even ??= new Float64Array(count);
   even.fill(0);
@@ -358,7 +342,6 @@ export function roundOff(table, give, bent) {
     for (let k = 3 * n; k < 3 * n + 3; k++) moved[k] += by * round[k];
   }
   if (folded < 1e-3 && eased < 1e-3) { share.fill(0); return; }
-  for (let n = 0; n < count; n++) if (at[n] < .16) easeHeel(table, frame, n, smooth(0, 35, pointed));
   const was = posedAs(table);
   let [now, next] = table.rounds ??= [new Float64Array(3 * count), new Float64Array(3 * count)];
   now.set(was);

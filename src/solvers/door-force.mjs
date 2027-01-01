@@ -27,25 +27,45 @@ const ALONG = .84, TRUNK = .62;
 const HAT = { mass: .678, height: .38 };
 // The hardest pull or push that somebody takes in their stride, as a share of the weight.
 const EASY = .24;
+// Beyond this share of the weight the shoes start to slip, as in push-force.mjs.
+const GRIP = .6;
 const MOST = { ahead: .36, back: -.22, hips: .1 };
 // How far a hand draws back from a leaf in metres while it turns down to the hip.
 const AWAY = .14;
 
 const at = bone => bone.getWorldPosition(new Vector3()), turned = bone => bone.getWorldQuaternion(new Quaternion());
 
+// What the door asks at an angle in radians while it moves slowly, in N·m. A measured moment has the hinges in it.
+function resistance({ closer = 3, moment }, door, degree) {
+  if (moment === undefined) {
+    if (!Object.hasOwn(doorClosers, closer)) throw RangeError('Expected a door closer of power size 0 to 6');
+    const [latch, hold, efficiency] = doorClosers[closer];
+    // A closer pushes hardest near the latch, and opening it takes more than it gives back.
+    return theta => (latch + (hold - latch) * ease((theta / degree - 3) / 25)) / efficiency + HINGE;
+  }
+  const given = angle => {
+    const now = typeof moment === 'function' ? moment(angle) : moment;
+    if (!(Number.isFinite(now) && now >= 0 && now <= 1000)) throw RangeError(`Expected a moment of 0 to 1000 N·m, got ${now} at ${angle} degrees`);
+    return now;
+  };
+  // Read once, so that the same door stays the same.
+  return table(Array.from({ length: 4 * Math.ceil(door.maxAngle) + 1 }, (_, i) => given(Math.min(door.maxAngle, i / 4))), .25 * degree, { smooth: false });
+}
+
 /**
- * `mass` is that of the leaf in kilograms and `closer` its power size, 0 to 6. Gives
- * the force in newtons at any second of `plan` and poses the figure that bears it.
+ * `mass` is that of the leaf in kilograms and `closer` its power size, 0 to 6. Instead
+ * of the closer, `moment` is what the door asks in N·m, as a number or by its angle in
+ * degrees. Gives the force in newtons at any second of `plan` and poses the figure that bears it.
  */
 export function planDoorForce(human, plan, options = {}) {
-  expectOptions(options, ['mass', 'closer', 'person'], 'door force option');
-  const { mass = 40, closer = 3, person } = options;
+  expectOptions(options, ['mass', 'closer', 'moment', 'person'], 'door force option');
+  const { mass = 40, moment: asked, closer = asked === undefined ? 3 : undefined, person } = options;
   expectNumbers({ mass }, 'door force');
   if (!(mass >= 5 && mass <= 200)) throw RangeError('Expected a door leaf of 5 to 200 kg');
-  if (!Object.hasOwn(doorClosers, closer)) throw RangeError('Expected a door closer of power size 0 to 6');
+  if (asked !== undefined && closer !== undefined) throw TypeError('Use either closer or moment');
   const { spec: door, events: e } = plan, { skeleton } = human, rig = rigFor(skeleton), pusher = readPusher(rig.legLength, person);
-  const [latch, hold, efficiency] = doorClosers[closer], inertia = mass * door.width ** 2 / 3, { s } = signsOf(door), world = frameOf(door);
-  const degree = Math.PI / 180, second = plan.leafHand ?? plan.hand, split = second !== plan.hand, change = split ? e.onLeaf : (e.swap + e.onLeaf) / 2, hinge = new Vector3().setFromMatrixPosition(leafIn(door, 0)).applyMatrix4(world);
+  const degree = Math.PI / 180, against = resistance({ closer, moment: asked }, door, degree), inertia = mass * door.width ** 2 / 3, { s } = signsOf(door), world = frameOf(door);
+  const second = plan.leafHand ?? plan.hand, split = second !== plan.hand, change = split ? e.onLeaf : (e.swap + e.onLeaf) / 2, hinge = new Vector3().setFromMatrixPosition(leafIn(door, 0)).applyMatrix4(world);
   // The hand that has the leaf: the one on the handle, then the one on the panel.
   const count = Math.ceil(plan.duration * HZ), step = plan.duration / count, holds = Array.from({ length: count + 1 }, (_, i) => {
     const t = i * step, idle = { lever: door.width - door.handle.backset, rise: 0, height: door.handle.height };
@@ -65,20 +85,18 @@ export function planDoorForce(human, plan, options = {}) {
     for (let i = 0; i <= n; i++) {
       const t = clock(i / hz), holding = ease((t - e.open + .24) / .26) * (1 - ease((t - e.release + .1) / .1)), theta = calm[i];
       const faster = (calm[Math.min(n, i + 1)] - 2 * theta + calm[Math.max(0, i - 1)]) * hz * hz;
-      // A closer pushes hardest near the latch, and opening it takes more than it gives back.
-      const spring = (latch + (hold - latch) * ease((theta / degree - 3) / 25)) / efficiency;
       // A flat palm cannot hold a leaf back.
-      const moment = holding * Math.max(s > 0 ? 0 : -20, inertia * faster + spring + HINGE);
+      const moment = holding * Math.max(s > 0 ? 0 : -20, inertia * faster + against(theta));
       lists.moment.push(moment); lists.normal.push(moment / held.lever(t)); lists.lean.push(moment / held.lever(t) * held.height(t) / (pusher.mass * G));
     }
     // The body leans a little before the hand needs it, into the mean of the force.
     const early = Math.round(.12 * hz), ahead = blur(lists.lean.map((_, i) => lists.lean[Math.min(n, i + early)]), Math.round(.2 * hz));
-    const peak = Math.max(...lists.normal), hardest = Math.max(...ahead), braces = brace && {
+    const peak = Math.max(...lists.normal), most = Math.max(...lists.moment), hardest = Math.max(...ahead), braces = brace && {
       under: blur(ahead.map((_, i) => brace.under(clock(i / hz))), Math.round(.18 * hz)),
       press: ahead.map(share => { const u = clamp(share / (.4 * hardest)); return brace.amount * u * u * (3 - 2 * u); }) };
     // What it takes to get the door off the latch, with the hand on the handle.
     const first = Math.max(...lists.normal.filter((_, i) => clock(i / hz) < e.swap));
-    return { rate, clock, back, duration, peak, first, read: { rise: held.rise, ...Object.fromEntries(Object.entries({ ...lists, ahead, ...braces }).map(([key, list]) => [key, table(list, 1 / hz)])) } };
+    return { rate, clock, back, duration, peak, most, first, read: { rise: held.rise, ...Object.fromEntries(Object.entries({ ...lists, ahead, ...braces }).map(([key, list]) => [key, table(list, 1 / hz)])) } };
   }
   let kept = null;
   if (split) {
@@ -89,11 +107,13 @@ export function planDoorForce(human, plan, options = {}) {
   const easy = EASY * pusher.mass * G * pusher.strength;
   let found = attempt(1);
   while (found.peak > easy && found.rate > .5) found = attempt(found.rate - .04);
+  // Closers are made for people. Any other door may ask for more than somebody can give.
+  if (asked !== undefined && found.peak > GRIP * pusher.weight) throw RangeError(`This door asks for ${Math.round(found.peak)} N, and shoes slip at ${Math.round(GRIP * pusher.weight)} N: give a smaller moment, or a longer lever in planDoor`);
   // Before a heavy door comes free, the person sets the feet apart and takes a moment to lean on it.
   const brace = planBrace(human, plan, found.first / (pusher.mass * G * pusher.strength), pusher.legLength, t => evaluateDoor(human, plan, t));
   if (brace) found = attempt(found.rate, brace);
   const { clock, back, read, duration, peak, rate } = found;
-  return { own: { human, plan, read, clock, pusher, kept, brace }, mass, closer, peak, rate, duration, clock, events: Object.fromEntries(Object.entries(e).map(([name, t]) => [name, back(t)])), door: t => plan.door(clock(t)) };
+  return { own: { human, plan, read, clock, pusher, kept, brace }, mass, closer, peak, moment: found.most, rate, duration, clock, events: Object.fromEntries(Object.entries(e).map(([name, t]) => [name, back(t)])), door: t => plan.door(clock(t)) };
 }
 
 // A clock that runs at `rate` between two seconds of the plan, and as usual before and after.

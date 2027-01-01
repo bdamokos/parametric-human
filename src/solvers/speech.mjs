@@ -87,7 +87,7 @@ function consonantShape({ lips, tongue, teeth = 0, high = 0, round = 0, back = 0
   else if (tongue === 'alveolar') shape.lips = [0, .35, .26, 0, .4];
   else if (round) shape.lips = teeth ? [0, .2, .4, .25, .6] : [0, .1, .05, .05, .6];
   // r and sh round a little and hardly come forward, unless spoken with care; ʷ does both.
-  if (round) shape.round = [...mix([(teeth ? .2 : .35) * round * round, .5 * round, teeth ? 0 : .6 * round], [(teeth ? .5 : .8) * round, .7 * round, teeth ? 0 : .5 * round], careful + (1 - careful) * EVERYDAY), .85];
+  if (round) shape.round = [...mix([(teeth ? .28 : .35) * round * round, .5 * round, teeth ? 0 : .6 * round], [(teeth ? .65 : .8) * round, .7 * round, teeth ? 0 : .5 * round], careful + (1 - careful) * EVERYDAY), .85];
   // People let go of the rounding between two rounded vowels, or a hiss would sit in a hole.
   else if (tongue === 'sibilant') shape.round = [0, 0, 0, .3];
   if (back || lift) shape.body = [0, back, lift, .6];
@@ -395,8 +395,8 @@ export function sampleViseme(timeline, t) {
   const free = (1 - seal) * (1 - bite), flat = 1 - min(1, pucker + funnel);
   // The tongue comes out between the lips only once they let go.
   if (tongue.dental) tongue.dental *= free;
-  // The upper lip makes way for a bite, or f would look like p.
-  const raise = upper * free * flat + .26 * bite;
+  // The upper lip makes way for a bite, most where the mouth is drawn in, or f would look like p.
+  const raise = upper * free * flat + (.28 + .15 * pucker) * bite;
   // The jaw closes with a contact too. These let the opening fall evenly with both.
   const shut = even(seal, .5), bitten = even(bite, .4);
   // Parting the lips takes the jaw along. In a hiss the lower lip parts them alone, or dark
@@ -409,7 +409,7 @@ export function sampleViseme(timeline, t) {
     expr_lip_seal: 1 - (1 - shut) * (1 - narrow * (1 - .8 * bite)), expr_lip_press: .15 * seal ** 3, expr_lip_roll: .5 * seal ** 3 * flat, expr_lip_tuck: bitten,
     expr_lip_stretch: stretch * flat * (1 - .4 * seal), expr_lip_part: (part - alone) * free, expr_lower_lip_depress: (lower * flat + .7 * (alone + .1 * teeth)) * free,
     expr_upper_lip_raise_l: raise, expr_upper_lip_raise_r: raise,
-    expr_lip_pucker: pucker * (1 - .35 * bite), expr_lip_funnel: funnel * (1 - .3 * bite) * (1 - .3 * seal),
+    expr_lip_pucker: pucker * (1 - .7 * bite), expr_lip_funnel: funnel * (1 - .3 * bite) * (1 - .3 * seal),
   };
   // One side opens further, and lets go of it before the lips meet.
   if (side) {

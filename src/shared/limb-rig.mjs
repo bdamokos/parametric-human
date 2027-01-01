@@ -2,7 +2,7 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { turnFolds } from './hinge-fold.mjs';
 import { shoulderGirdle } from './shoulder-girdle.mjs';
-import { soleProfile } from './sole-profile.mjs';
+import { soleProfile, toesUnder } from './sole-profile.mjs';
 
 export const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const down = new Vector3(0, -1, 0);
@@ -53,7 +53,7 @@ function calibrate(skeleton, scale) {
       const across = direction(pinky, index).applyQuaternion(bind.get(hand).q.clone().invert()).applyQuaternion(handLink.q);
       handLink.normal = down.clone().cross(across).normalize().multiplyScalar(side === 'left' ? 1 : -1);
     }
-    rig[side] = { a, b, height, heel, ball, sole, offset,
+    rig[side] = { a, b, height, heel, ball, sole, toes: sole?.toes ?? toesUnder, offset,
       hip: link(hip, knee), knee: link(knee, foot), foot: link(foot), toe: link(toe),
       arm: link(upper, lower), forearm: link(lower, hand), hand: handLink, knuckle: middle };
     rig.legLength += (a + b) / 2;

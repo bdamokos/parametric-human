@@ -159,6 +159,8 @@ const walk = planFootsteps({ skeleton: child.skeleton, targetPos: { x: 0, z: 6 }
 
 Up to 13.5, `childGait` selects the `'child'` walking profile, with longer steps for the legs and a quicker pace than an adult, and a stride that varies more from one to the next. Speeds, steps and variability follow [Voss et al. (2020)](https://doi.org/10.1016/j.gaitpost.2020.05.010) for ages 5 to 13. Younger children continue their trend. From there pace, steps and unevenness turn into those of an adult, year by year until 18: `profile` is then a number between 0 for a child and 1 for an adult.
 
+Small children bring both feet on to a step before they take the next one. Add [`stairs: 'step-to'`](walking.md#both-feet-on-every-step) for a walk on stairs.
+
 ### Hand in hand
 
 Two figures of any height can walk hand in hand, a child with a parent or two adults.

@@ -69,6 +69,8 @@ export function posedPatch(mesh) {
     // Call once the skeleton has moved.
     refresh() { pass++; shift = shapes(); },
     carry, read,
+    // What the shapes add to coordinate k of the stored points.
+    added: k => (shift ? shift[k] : 0),
     // Carry a point rigidly with one bone.
     follow(b, x, y, z, out) {
       const M = bone(b);

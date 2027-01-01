@@ -3,7 +3,7 @@
 import { Color, CylinderGeometry, MeshStandardMaterial, Quaternion } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
-import { clothOn, clamp, columns, hang, lerp, smooth, step, tau, vec } from './form.mjs';
+import { clothOn, clamp, columns, hang, lerp, smooth, step, tau, tighten, vec } from './form.mjs';
 import { along, curve, place, stand } from './sew.mjs';
 import { button, holes, plate } from './notions.mjs';
 import { spread } from './spread.mjs';
@@ -11,6 +11,36 @@ import { spread } from './spread.mjs';
 const { abs, cos, max, min, sin, PI } = Math;
 const quarter = columns / 4, half = columns / 2;
 const span = (n, f) => Array.from({ length: n }, (_, i) => f(i / (n - 1)));
+
+// The wearer as far as the hem, and straight down from there: a calf that comes out
+// far behind below it would draw the front out into a point beside it.
+function free({ map, rows, spans, top }, waist, drop, share) {
+  const out = Float32Array.from(map), first = Math.floor(waist), bends = Float32Array.from({ length: rows }, (_, v) => {
+    const s = (v - top) * step, span = spans.find(({ centre, s: a, length }) => centre && s >= a && s <= a + length);
+    return span ? span.way / span.pivot : 0;
+  });
+  // Taut round both legs, and hanging from what stands out above, as the cloth will.
+  const taut = Float32Array.from(map);
+  for (let v = first; v < rows; v++) {
+    tighten(taut, v);
+    if (v > first) for (let k = v * columns; k < (v + 1) * columns; k++) taut[k] = max(taut[k], taut[k - columns] - .15 * step);
+  }
+  let ends = Float32Array.from({ length: columns }, (_, u) => {
+    const way = cos(u / columns * tau);
+    for (let v = first, far = 0; v < rows - 1; v++) {
+      const r = taut[v * columns + u], more = Math.hypot(step * (1 - bends[v] * way * r), taut[(v + 1) * columns + u] - r);
+      if (far + more >= drop) return v + (drop - far) / more;
+      far += more;
+    }
+    return rows - 1;
+  });
+  for (let pass = 0; pass < 24; pass++) ends = ends.map((v, u) => .5 * v + .25 * (ends[(u + 1) % columns] + ends[(u + columns - 1) % columns]));
+  for (let u = 0; u < columns; u++) {
+    const last = Math.floor(ends[u]), held = lerp(map[last * columns + u], map[min(last + 1, rows - 1) * columns + u], ends[u] - last);
+    for (let v = last + 1; v < rows; v++) { const k = v * columns + u; out[k] = min(map[k], lerp(map[k], held, share * smooth(v, ends[u], ends[u] + 8))); }
+  }
+  return out;
+}
 
 export function* coat({ figure, form, work, options, own, undo }) {
   const simple = !figure.atLeast('cloth', 'woven'), color = new Color(options.color ?? '#e4e8e9'), closed = options.closed ?? true, fitted = options.cut === 'fitted';
@@ -50,7 +80,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       const a = u / columns * tau, low = smooth(v, waist + 20, waist + 90) * (1 - .75 * seated);
       return low * (.008 + .008 * sin(5 * a + .9) + .005 * sin(11 * a + 2.4)) + .0014 * smooth(v, tube.top + 12, waist) * (1 + sin(9 * a + .06 * v));
     };
-    const map = yield* hang(tube, { ease: fitted ? .008 : .011, fall: lerp(fitted ? .3 : .1, .4, seated), soft: 9 + 9 * stride, lift: flute, cinch: form.belted }), skin = yield* clothOn(tube, map), out = [0, 0, 0], p = vec(), q = vec();
+    const map = yield* hang(tube, { map: seated < 1 ? free(tube, waist, drop - .04, 1 - seated) : tube.map, ease: fitted ? .008 : .011, fall: lerp(fitted ? .3 : .1, .4, seated), soft: 9 + 9 * stride, lift: flute, cinch: form.belted }), skin = yield* clothOn(tube, map), out = [0, 0, 0], p = vec(), q = vec();
     const locate = c => { form.world(...c, p); tube.locate(p.x, p.y, p.z, false, out); return [out[0] > half ? out[0] - columns : out[0], out[1]]; };
     const onto = (target, u) => u - columns * Math.round((u - target) / columns);
     const run = (list, h, lift) => along(skin, list, h, lift);
@@ -79,9 +109,11 @@ export function* coat({ figure, form, work, options, own, undo }) {
       // Along the shoulder line, over a distance from the neck.
       const seamAt = d => { let best = 0, gap = 9; for (let v = 0; v < tube.top + 8; v += .5) { const c = form.local(skin.point(side, v, q)); if (abs(way * c.x - lean - d) < gap) { gap = abs(way * c.x - lean - d); best = v; } } return best; };
       const inner = seamAt(collarX), high = form.local(skin.point(side, inner, q)).clone();
+      // The chest turns on the hips, and the foot of the armhole goes along with the shoulder ahead.
+      const ahead = max(0, .5 * (tip.z - form.local(at['upperarm_' + (way > 0 ? 'r' : 'l')]).z) - .015);
       const up = form.raised[s], armhole = behind => span(9, t => {
         const a = t * PI, bow = sin(a);
-        return [way * (lerp(x - lerp(.024, .004, up), x + .002, t) - .013 * bow), tip.y - .036 - lerp(.1, .088, up) * cos(a), tip.z * (1 - t) + bow * (behind ? -.074 : .066)];
+        return [way * (lerp(x - lerp(.024, .004, up), x + .002, t) - .013 * bow), tip.y - .036 - lerp(.1, .088, up) * cos(a), lerp(tip.z, ahead, t) + bow * (behind ? -.074 : .066)];
       });
       // Cloth that stands far out over a shoulder would carry a point outwards, so
       // aim again until it lies as far to the side as it should.
@@ -97,17 +129,23 @@ export function* coat({ figure, form, work, options, own, undo }) {
         }
         return [onto(side, spot[0]), spot[1]];
       };
-      const even = list => {
-        for (let pass = 0; pass < 6; pass++) for (let i = 1; i < list.length - 1; i++) for (const k of [0, 1]) list[i][k] = .25 * list[i - 1][k] + .5 * list[i][k] + .25 * list[i + 1][k];
+      const even = (list, passes = 6) => {
+        for (let pass = 0; pass < passes; pass++) for (let i = 1; i < list.length - 1; i++) for (const k of [0, 1]) list[i][k] = .25 * list[i - 1][k] + .5 * list[i][k] + .25 * list[i + 1][k];
         return list;
       };
       // Beneath a shoulder that rolls forward the trunk is wider than the cut, and
       // the aim slides round to the chest. The back stays at the side there, with
       // the place under the arm that both halves share.
-      const holeLine = behind => even(curve(armhole(behind), 28).map((c, i) => {
-        const [u, v] = locate(c), first = [onto(side, u), v], spot = inward(c), slid = smooth(skin.point(...spot, p).distanceTo(skin.point(...first, q)), .06, .09) * (behind ? 1 : 1 - smooth(i / 27, 0, .25));
-        return spot.map((a, k) => lerp(a, first[k], slid));
-      }));
+      const holeLine = behind => {
+        const line = even(curve(armhole(behind), 28).map((c, i) => {
+          const [u, v] = locate(c), first = [onto(side, u), v], spot = inward(c), slid = smooth(skin.point(...spot, p).distanceTo(skin.point(...first, q)), .06, .09) * (behind ? 1 : 1 - smooth(i / 27, 0, .25));
+          return spot.map((a, k) => lerp(a, first[k], slid));
+        }));
+        if (!behind || !ahead) return line;
+        // On a turned chest it comes round the arm in a sharp bend, where the back would fold.
+        const soft = even(line.map(c => [...c]), 24), share = smooth(ahead, 0, .02);
+        return line.map((c, i) => c.map((a, k) => lerp(a, soft[i][k], share)));
+      };
       yield;
       // The body and the sleeve share the points of the armhole, a row of the
       // panels each, so that neither can part from the other. They lie evenly
@@ -190,7 +228,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       const heart = start3.reduce((sum, c) => sum.add(c), vec()).divideScalar(around), spots = start3.map(c => { const d = c.clone().sub(heart).applyQuaternion(swing); return [Math.atan2(d.dot(arm.left), d.dot(arm.front)) / tau * columns]; });
       const turned = [1, -1].map(dir => { let cx = 0, cy = 0; spots.forEach(([u], i) => { const a = (u / columns - dir * i / around) * tau; cx += cos(a); cy += sin(a); }); return { dir, sure: Math.hypot(cx, cy), a: Math.atan2(cy, cx) / tau * columns }; }).sort((a, b) => b.sure - a.sure)[0];
       const column = i => turned.a + turned.dir * i / around * columns, ringRow = arm.row(.085), end = arm.rows - 1 - .02 / step - 1.5;
-      const a0 = vec(), a1 = vec(), t0 = vec(), n1 = vec(), spot = [0, 0, 0], foot = vec(), ray = vec();
+      const a0 = vec(), a1 = vec(), t0 = vec(), plain = vec(), n1 = vec(), spot = [0, 0, 0], foot = vec(), ray = vec();
       // Stay outside the sleeve beneath.
       const over1 = (target, t) => {
         arm.locate(target.x, target.y, target.z, false, spot);
@@ -206,6 +244,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
         t0.copy(outward).multiplyScalar(.75).addScaledVector(axis, .65).normalize().multiplyScalar(d * 1.1);
         n1.copy(axis).multiplyScalar(d);
         target.copy(a0).multiplyScalar(1 - h).addScaledVector(a1, h).addScaledVector(t0, t * (1 - t) ** 2).addScaledVector(n1, -t * t * (1 - t));
+        plain.copy(target);
         return over1(target, t);
       };
       // Near the seam a hanging sleeve comes out of the bodice, not through it:
@@ -220,14 +259,22 @@ export function* coat({ figure, form, work, options, own, undo }) {
         tube.ray(spot[0], spot[1], foot, ray);
         c.addScaledVector(ray, deep * loose[k] * (1 - smooth(Math.floor(k / around) / first, .75, 1)));
       };
-      for (let j = 0; j <= first; j++) for (let i = 0; i < around; i++) near.push(point(i, j, vec()));
+      const bare = [];
+      for (let j = 0; j <= first; j++) for (let i = 0; i < around; i++) { near.push(point(i, j, plain.clone())); bare.push((j < first ? plain : near.at(-1)).clone()); }
+      const beside = k => { const j = Math.floor(k / around), i = k % around; return [j * around + (i + 1) % around, j * around + (i + around - 1) % around, k + around, k - around]; };
+      // Beneath the back of a turned chest the cloth goes round the arm evenly, or
+      // what goes furthest would stand up as a point.
+      if (ahead) {
+        let out = near.map((c, k) => c.clone().sub(bare[k]));
+        for (let pass = 0; pass < 6; pass++) out = out.map((d, k) => k < around || k >= first * around ? d : beside(k).reduce((sum, n) => sum.addScaledVector(out[n], .125), d.clone().multiplyScalar(.5)));
+        near.forEach((c, k) => c.lerp(bare[k].add(out[k]), smooth(ahead, 0, .02)));
+      }
       near.forEach((c, k) => {
         // Past the armhole there is no bodice to come out of.
         const q = form.local(c);
         reach[k] = smooth(tip.y - q.y, .055, .09) * smooth(way * q.x - x, .02, 0) * (1 - smooth(up, .6, 1));
         if (k >= around) out1(c, k, true);
       });
-      const beside = k => { const j = Math.floor(k / around), i = k % around; return [j * around + (i + 1) % around, j * around + (i + around - 1) % around, k + around, k - around]; };
       for (let pass = 0; pass < 3; pass++) { const from = loose.slice(); for (let k = around; k < first * around; k++) loose[k] = max(from[k], reach[k] * .8 * max(...beside(k).map(n => from[n]))); }
       for (let pass = 0; pass < 14; pass++) for (let k = around; k < first * around; k++) {
         const give = max(.6 * loose[k], pass > 8 ? .4 * (1 - up) : 0);
