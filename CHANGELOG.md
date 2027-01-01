@@ -27,7 +27,7 @@ Skin, faces and bodies:
 Walking and movement:
 
 - Walkers bring [both feet on to every step](docs/walking.md#both-feet-on-every-step) of a stair with `stairs: 'step-to'`, up and down.
-- Somebody with one stick takes [stairs and kerbs](docs/walking-aids.md#a-stick-on-stairs).
+- Somebody with a stick or with crutches of either kind takes [stairs and kerbs](docs/walking-aids.md#stairs) (`planAided`), with a weaker leg that bears a part or nothing, and with one crutch and a rail.
 - From the back, most young people [get up](docs/get-up.md#which-way) by sitting up and rising out of a crouch. `way` chooses it or the way over the knees.
 - In a [fall](docs/recovery.md) to a side, the arm catches the body and the head mostly stays off the floor.
 - With a pregnancy, the front foot of somebody on [one knee](docs/floor-postures.md) stands further out and turned out, and [steps](docs/walking.md) are 1.4 cm wider in place of 3 cm, as measured.

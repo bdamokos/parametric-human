@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateAided, evaluateLocomotionPose, evaluatePropel, evaluatePush, fitAid, groundSlope, groundStairs, planAided, planFootsteps, planPropel, planPush, steadyCycle } from 'parametric-human/solvers';
+import { evaluateAided, evaluateHandrail, evaluateLocomotionPose, evaluatePropel, evaluatePush, fitAid, groundSlope, groundStairs, planAided, planFootsteps, planHandrail, planPropel, planPush, steadyCycle } from 'parametric-human/solvers';
 import { aids, createAid, readAid } from 'parametric-human/props/aids';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
@@ -128,7 +128,73 @@ test('on stairs the stronger leg goes up first, and the stick and the weaker leg
       assert.ok(Math.abs(stick - weaker) < .3, `${what}, step ${k}: the stick does not go with the weaker leg`);
     }
   }
-  assert.throws(() => planAided({ human, aid: 'crutches', route, ground: groundStairs() }), /nobody climbs with/);
+  human.dispose();
+});
+
+test('on stairs crutches go with the weaker leg, and a leg that may not bear touches no step', () => {
+  const human = person(), foot = new Vector3();
+  for (const [aid, rise, run, side, bearing, hand] of [['crutches', .17, .29, 'left', .4], ['crutches', -.17, .29, 'right', 0], ['axillary_crutches', .2, .25, 'right', 0], ['axillary_crutches', -.2, .25, 'left', .4], ['crutches', -.17, .29, 'left', 0, 'left'], ['axillary_crutches', .17, .29, 'left', 0, 'right']]) {
+    const count = 3, ground = groundStairs({ rise, run, count, start: 1 }), plan = planAided({ human, aid, bearing, hand, weaker: { side }, route: [[0, 0], [0, 1.8 + run * 2]], ground });
+    const what = `${aid} ${rise} by ${run}, weak ${side} ${bearing}, ${hand ?? 'both hands'}`, strong = side === 'left' ? 'right' : 'left', level = p => Math.round(ground(p.x, p.z) / rise), arrived = { crutches: [], weaker: [], stronger: [] }, length = plan.aid.support.length, past = {};
+    assert.deepEqual(plan.holding, hand ? [hand] : ['left', 'right'], what);
+    walk(human, plan, (o, t) => {
+      const tips = Object.entries(o.aids), leg = o.feet[side], other = o.feet[strong];
+      if (tips.every(([, a]) => a.planted && level(a.position) === level(tips[0][1].position))) arrived.crutches[level(tips[0][1].position)] ??= t;
+      if (leg.planted) arrived.weaker[level(leg.ankle)] ??= t;
+      if (other.planted) arrived.stronger[level(other.ankle)] ??= t;
+      for (const [name, { position, quaternion, planted, gap }] of tips) {
+        const shaft = up(quaternion);
+        assert.ok(gap < .002, `${what}: the ${name} crutch hangs ${gap} m up at ${t} s`);
+        for (let y = 0; y < length; y += .05) {
+          const p = position.clone().addScaledVector(shaft, y), over = p.y - Math.max(ground(p.x, p.z - .012), ground(p.x, p.z + .012));
+          assert.ok(over > (y ? .01 : -.001), `${what}: the ${name} crutch is in a step at ${t} s, ${y} m above its tip`);
+        }
+        if (planted) for (const by of [-.03, .03]) assert.equal(level({ x: position.x, z: position.z + by }), level(position), `${what}: the ${name} tip is on an edge at ${t} s`);
+        const [a, b] = past[name] ?? [];
+        if (a) assert.ok(position.clone().add(a).addScaledVector(b, -2).length() < .008, `${what}: the ${name} crutch jumps at ${t} s`);
+        past[name] = [b, position.clone()];
+      }
+      // Nobody floats: with the stronger leg in the air the crutches stand.
+      if (other.swing > .1 && other.swing < .9) assert.ok(tips.every(([, a]) => a.planted) && o.load[strong] < .02 * plan.weight, `${what}: nothing carries at ${t} s`);
+      assert.ok(o.load[side] <= (bearing + .001) * plan.weight, `${what}: the weaker leg takes ${o.load[side]} N at ${t} s`);
+      assert.ok(Math.abs(o.load.left + o.load.right + (o.rail ?? 0) + tips.reduce((sum, [name]) => sum + o.force[name], 0) - plan.weight) < .001 * plan.weight, `${what}: the loads miss the weight at ${t} s`);
+      if (!bearing) {
+        assert.ok(!leg.planted);
+        // Under the heel, the ball and the tip of the shoe.
+        const along = new Vector3(Math.sin(leg.yaw) * Math.cos(leg.pitch), Math.sin(leg.pitch), Math.cos(leg.yaw) * Math.cos(leg.pitch));
+        for (const [name, on, under] of [['foot', -.06, .09], ['ball', 0, .035], ['ball', .085, .035]]) {
+          foot.copy(at(human.bones[`${name}_${side[0]}`])).addScaledVector(along, on).y -= under * Math.cos(leg.pitch);
+          assert.ok(foot.y - ground(foot.x, foot.z) > .02, `${what}: the shoe is ${foot.y - ground(foot.x, foot.z)} m above a step at ${t} s`);
+        }
+        const [a, b] = past.foot ?? [];
+        if (a) assert.ok(leg.ankle.clone().add(a).addScaledVector(b, -2).length() < .008, `${what}: the foot jumps at ${t} s`);
+        past.foot = [b, leg.ankle.clone()];
+      }
+    });
+    for (let k = 1; k <= count; k++) {
+      const { [k]: crutches } = arrived.crutches, { [k]: weaker = crutches } = arrived.weaker, { [k]: stronger } = arrived.stronger;
+      assert.ok(rise > 0 ? stronger < weaker && stronger < crutches : crutches <= weaker && weaker < stronger, `${what}, step ${k}: crutches ${crutches}, weaker leg ${weaker}, stronger leg ${stronger}`);
+      assert.ok(Math.abs(crutches - weaker) < .3, `${what}, step ${k}: the crutches do not go with the weaker leg`);
+    }
+  }
+  assert.throws(() => planAided({ human, aid: 'crutches', pattern: 'swing-through', route, ground: groundStairs() }), /three-point on steps/);
+  human.dispose();
+});
+
+test('on stairs the other hand meets the rail without a jump', () => {
+  const human = person();
+  for (const [aid, rise] of [['crutches', .17], ['crutches', -.17], ['stick', -.17]]) {
+    const run = .29, end = .8 + run * 2, top = rise * 3, y = .9, ground = groundStairs({ rise, run, count: 3, start: .8 }), plan = planAided({ human, aid, hand: 'left', bearing: aid === 'stick' ? undefined : 0, weaker: { side: 'right' }, route: [[0, 0], [0, end + 1]], ground });
+    const rail = planHandrail({ skeleton: human.skeleton, route: plan.walk, body: t => evaluateAided(human, plan, t), points: [[-.4, y, .35], [-.4, y + Math.max(0, rise), .8], [-.4, y + top - Math.min(0, rise), end], [-.4, y + top, end + .45]] });
+    let past = [], held = 0;
+    walk(human, plan, (_, t) => {
+      if (evaluateHandrail(human.skeleton, rail, t).hold !== null) held++;
+      const p = at(human.bones.hand_r);
+      if (past.length === 2) assert.ok(p.clone().add(past[0]).addScaledVector(past[1], -2).length() < .015, `${aid} ${rise}: the hand jumps at ${t} s`);
+      past = [...past, p].slice(-2);
+    });
+    assert.ok(held > 60, `${aid} ${rise}: the hand holds the rail for ${held} frames`);
+  }
   human.dispose();
 });
 
