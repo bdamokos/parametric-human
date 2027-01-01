@@ -227,6 +227,25 @@ for (const family of ['female', 'male']) test('the skin goes on beneath the hem 
   figure.dispose();
 });
 
+for (const family of ['female', 'male']) test('the skin goes on beneath a cap sleeve in the armpit too, ' + family, needs, async () => {
+  // Fails if only the skin of the arm goes on: in the armpit the chest begins right at the hem, and there
+  // its teeth and the inside of the shirt show under a lifted arm.
+  const share = .3, figure = assembleHuman(await base(family), { family, level: 'live', wardrobe: [{ id: 'basic_top', sleeve: share }, 'trousers'] });
+  for (const level of figure.lod) {
+    const { geometry: { index, userData: { fullIndex, fullPosition } }, skeleton: { bones, boneInverses } } = level.find(mesh => mesh.material.name === 'Human_skin');
+    const [joint, elbow] = ['upperarm_l', 'lowerarm_l'].map(name => new Vector3().setFromMatrixPosition(boneInverses[bones.findIndex(bone => bone.name === name)].clone().invert())), p = new Vector3(), arm = elbow.sub(joint), length = arm.length();
+    arm.normalize();
+    const faces = ({ array }) => Array.from({ length: array.length / 3 }, (_, k) => Array.from(array.slice(3 * k, 3 * k + 3))), drawn = new Set(faces(index).map(String));
+    let least = Infinity;
+    for (const i of new Set(faces(fullIndex).filter(face => !drawn.has(String(face))).flat())) {
+      const down = p.fromBufferAttribute(fullPosition, i).sub(joint).dot(arm);
+      if (p.addScaledVector(arm, -down).length() < .06) least = Math.min(least, share * length - down);
+    }
+    assert.ok(least > .03 && least < .08, `the skin ends ${(1000 * least).toFixed()} mm inside the hem`);
+  }
+  figure.dispose();
+});
+
 for (const bare of [true, false]) test(bare ? 'close cloth keeps its distance from skin that turns' : 'a sleeve over covered skin goes only part of the way', () => {
   // Fails if thin cloth only slides along with skin that the shape tilts: under the arm the skin then shows through.
   // Or if a sleeve takes the whole move: it then bunches up against the neck and the jaw.

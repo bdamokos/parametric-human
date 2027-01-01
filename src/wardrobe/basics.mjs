@@ -297,6 +297,8 @@ function top(full, jacket = false) {
     // Inside a longer sleeve that skin would come through the folds.
     const part = share(sleeve, .74), short = !full && figure.meta.stage === 'adult' && part < .46;
     const beneath = short ? (.04 + .015 * MathUtils.smoothstep(part, .22, .4)) * (1 - MathUtils.smoothstep(part, .42, .46)) : 0;
+    // In the armpit the skin under the hem of a cap sleeve belongs to the chest.
+    const pit = short && cap && Uint8Array.from({ length: points.length / 3 }, (_, i) => cap(q.fromArray(points, 3 * i)) < girth);
     const collar = p => band(p) - dip * MathUtils.smoothstep(p.z - neck.z, 0, .05);
     // Keep 6 mm of fitted skin under the neckline. Otherwise a coarse
     // triangle can end above the fabric when the neck turns.
@@ -312,7 +314,7 @@ function top(full, jacket = false) {
       atCollar[i] = depth <= .006 ? 1 : depth <= (jacket ? underNeck(p.z - neck.z) : .02) ? 2 : 0;
       return Math.min(p.y - hem + (low ? low(p) : 0) + (drop && drop * longer(p)), depth, end);
     }
-    return { cover, atCollar, settle: !jacket, hangs: hangs || undefined, reserve: i => onArm(i) ? full ? bared : beneath : 0, short };
+    return { cover, atCollar, settle: !jacket, hangs: hangs || undefined, reserve: i => onArm(i) ? full ? bared : beneath : pit?.[i] ? beneath : 0, short };
   };
 }
 
