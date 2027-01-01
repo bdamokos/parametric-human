@@ -85,13 +85,24 @@ export function createFloorCloth(human, floorY, seat = null) {
   // Move the nets along with the legs. `pose` puts them where they are at a
   // moment of a movement which ends on both feet. On the `down` way it begins
   // there and may `rest` some seconds at last. Otherwise the cloth first comes
-  // down to the floor and settles. In short steps, and in a worker if there is one.
-  function* followed(pose, duration, down, rest = 0) {
-    if (!nets.length) return;
+  // down to the floor and settles. In short steps, and in a worker if there is one, which
+  // begins with the first poses. `beside` is what else there is to do meanwhile.
+  function* followed(pose, duration, down, rest = 0, beside) {
+    if (!nets.length) return beside && (yield* beside());
     long = duration;
-    const way = yield* track(pose, duration, down, rest);
-    shots = (yield* netCrew.ask({ body: { ...body.data(), seat: seat && { ...seat, at: undefined } }, nets: nets.map(({ data, below }) => ({ data, below: below.map(net => nets.indexOf(net)) })), track: way })) ?? (yield* fall(body.core, nets, way));
-    if (seat?.quick) yield* cleared(pose);
+    const { track, going } = yield* tracking(pose, duration, down, rest), whole = { ...track, poses: [], ways: [] };
+    const sent = { body: { ...body.data(), seat: seat && { ...seat, at: undefined } }, nets: nets.map(({ data, below }) => ({ data, below: below.map(net => nets.indexOf(net)) })), track };
+    const laid = yield* netCrew.ask(sent, function* (give) {
+      for (const piece of going) {
+        whole.poses.push(...piece.poses); whole.ways.push(...piece.ways);
+        give(piece);
+        yield;
+      }
+    }, seat?.quick ? null : beside);
+    shots = laid ?? (yield* fall(body.core, nets, whole));
+    if (!seat?.quick) return;
+    yield* cleared(pose);
+    if (beside) yield* beside();
   }
   // Legs that swing go through the cloth between two looks at it. It is laid on them as they
   // are drawn once for every snapshot, so that all of that is as smooth as the way there.
@@ -122,9 +133,11 @@ export function createFloorCloth(human, floorY, seat = null) {
   // Points along the bones of both hands, which push down what lies over a lap.
   const joints = seat ? ['l', 'r'].flatMap(s => [...[.4, .7].map(u => ['lowerarm_', 'hand_', u]), ['hand_', 'middle_01_', 0], ['hand_', 'middle_01_', .5], ...['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap(f => [[f + '_01_', f + '_02_', 0], [f + '_02_', f + '_03_', 0], [f + '_02_', f + '_03_', 1], [f + '_02_', f + '_03_', 1.8]])].map(([a, b, u]) => [bone(a + s), bone(b + s), u])).filter(([a, b]) => a && b) : [];
   const palmsNow = () => seat && Float32Array.from(joints.flatMap(([a, b, u]) => l.setFromMatrixPosition(a.matrixWorld).lerp(r.setFromMatrixPosition(b.matrixWorld), u).toArray()));
-  // The poses of the way, as plain numbers.
-  function* track(pose, duration, down, rest) {
-    const count = Math.ceil(duration * RATE), step = duration / count, times = new Map(), poses = [], ways = [];
+  // The poses of the way, as plain numbers: how it starts, and `going` on from there piece
+  // by piece.
+  function* tracking(pose, duration, down, rest) {
+    const count = Math.ceil(duration * RATE), step = duration / count, times = new Map();
+    let fresh = [], last = -1;
     const l = new Vector3(), r = new Vector3(), up = new Vector3(), ahead = new Vector3();
     function read(straight, t) {
       l.setFromMatrixPosition(left.matrixWorld); r.setFromMatrixPosition(right.matrixWorld);
@@ -138,26 +151,32 @@ export function createFloorCloth(human, floorY, seat = null) {
         human.root.updateMatrixWorld(true);
         body.measure();
         const straight = upright();
-        times.set(t, poses.push({ ...read(straight, t), nets: nets.map(net => net.hold(straight)) }) - 1);
-        yield;
+        times.set(t, times.size);
+        fresh.push({ ...read(straight, t), nets: nets.map(net => net.hold(straight)) });
       }
-      ways.push([times.get(t), seconds, shot]);
+      yield { poses: fresh, ways: [[last = times.get(t), seconds, shot]] };
+      fresh = [];
     }
     state?.floor?.undo();
     pose(duration);
+    yield;
     drapes.get(skeleton)?.lay();
     human.root.updateMatrixWorld(true);
+    yield;
     body.begin();
+    yield;
     const start = { pose: read(0, duration), nets: nets.map(net => net.stand()) };
-    if (down) for (let n = 0; n < .5 * RATE; n++) yield* go(duration, 1 / RATE);
-    else {
-      for (let n = count; n > 0; n -= 2) yield* go(Math.max(0, n - 2) * step, step);
-      for (let n = 0; n < .7 * RATE; n++) yield* go(0, step);
+    function* going() {
+      if (down) for (let n = 0; n < .5 * RATE; n++) yield* go(duration, 1 / RATE);
+      else {
+        for (let n = count; n > 0; n -= 2) yield* go(Math.max(0, n - 2) * step, step);
+        for (let n = 0; n < .7 * RATE; n++) yield* go(0, step);
+      }
+      yield { poses: [], ways: [[last, 0, down ? count : 0]] };
+      for (let n = 1; n <= count; n++) { const i = down ? count - n : n; yield* go(i * step, step, i); }
+      for (let n = 0; n < rest * RATE; n++) yield* go(0, 1 / RATE, n + 1 < rest * RATE ? -1 : 0);
     }
-    ways.push([ways.at(-1)[0], 0, down ? count : 0]);
-    for (let n = 1; n <= count; n++) { const i = down ? count - n : n; yield* go(i * step, step, i); }
-    for (let n = 0; n < rest * RATE; n++) yield* go(0, 1 / RATE, n + 1 < rest * RATE ? -1 : 0);
-    return { poses, start, ways, shots: count + 1, small: STEP, back: step / BACK };
+    return { track: { start, poses: [], ways: [], shots: count + 1, small: STEP, back: step / BACK }, going: going() };
   }
   const between = at => { const now = at * (shots.length - 1), i = Math.min(shots.length - 2, Math.floor(now)); return seat ? evenly(shots, i, now - i) : [shots[i], shots[i + 1], now - i]; };
   // The nets as they lie `at` some way along. The legs are posed for that moment.

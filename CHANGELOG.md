@@ -5,6 +5,7 @@
 Speed:
 
 - Dressing a figure takes less time: only the cloth that moves is checked at the shoulder, and only the skin near it is measured.
+- Cloth [falls over a chair](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) in a worker while the figure is still being posed, so the way down to the seat is ready sooner.
 
 ## 0.4.0 (1 January 2027)
 
