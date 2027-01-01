@@ -1,7 +1,7 @@
 // Shaders asked for while a figure is put together are those that its pictures need.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ACESFilmicToneMapping, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Fog, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { assembleHuman, createStudioLights } from 'parametric-human';
 import { shadersAhead } from 'parametric-human/shaders-ahead';
 import { blankCanvas } from './support/blank-gl.mjs';
@@ -31,6 +31,18 @@ test('no picture waits for a shader that was not asked for', () => {
   human.dispose();
   // Three.js keeps a few for shadows itself.
   assert.deepEqual([...named(renderer).values()].filter(name => name !== 'MeshDepthMaterial'), [], 'shaders stay behind');
+  renderer.dispose();
+});
+
+test('a scene keeps its fog when a shader fails', () => {
+  const at = page(), { renderer, scene } = at, fog = scene.fog = new Fog(0xffffff, 1, 9), { compile } = renderer;
+  renderer.compile = (...given) => {
+    if (!scene.fog) throw new Error('no shader');
+    return compile.apply(renderer, given);
+  };
+  assert.throws(() => assembleHuman(syntheticHuman(), {}, { plugins: [shadersAhead(at)] }), /no shader/);
+  assert.equal(scene.fog, fog);
+  assert.equal(renderer.getRenderTarget(), null);
   renderer.dispose();
 });
 

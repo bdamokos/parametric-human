@@ -51,26 +51,31 @@ export function shadersAhead({ renderer, scene, camera, target = null }) {
       function ask(mesh, whole) {
         const lamps = new Set(), before = renderer.getRenderTarget(), { fog } = scene;
         if (renderer.shadowMap.enabled && mesh.castShadow) scene.traverseVisible(light => { if (light.isLight && light.castShadow) lamps.add(!!light.isPointLight); });
-        for (const material of [mesh.material].flat()) {
-          const body = mesh.isSkinnedMesh && material.name === skin;
-          renderer.setRenderTarget(target);
-          const stand = standIn(material);
-          if (body) likeShared(stand, mesh);
-          // What hangs on a part, such as the soft edge of hair, keeps the light of three.js.
-          if (whole && !inside(stand)) lightInside(stand);
-          compile(mesh, stand);
-          stands.push(stand);
-          if (!lamps.size) continue;
-          scene.fog = null;
-          renderer.setRenderTarget(map);
-          for (const round of lamps) for (const lit of [dark, scene]) {
-            const made = shade(mesh, material, round, body);
-            compile(mesh, made, lit);
-            stands.push(made);
+        // Whatever a shader runs into, the scene keeps its fog.
+        try {
+          for (const material of [mesh.material].flat()) {
+            const body = mesh.isSkinnedMesh && material.name === skin;
+            renderer.setRenderTarget(target);
+            const stand = standIn(material);
+            if (body) likeShared(stand, mesh);
+            // What hangs on a part, such as the soft edge of hair, keeps the light of three.js.
+            if (whole && !inside(stand)) lightInside(stand);
+            compile(mesh, stand);
+            stands.push(stand);
+            if (!lamps.size) continue;
+            scene.fog = null;
+            renderer.setRenderTarget(map);
+            for (const round of lamps) for (const lit of [dark, scene]) {
+              const made = shade(mesh, material, round, body);
+              compile(mesh, made, lit);
+              stands.push(made);
+            }
+            scene.fog = fog;
           }
+        } finally {
           scene.fog = fog;
+          renderer.setRenderTarget(before);
         }
-        renderer.setRenderTarget(before);
       }
       // The parts on show so far. The last one may still change while its part goes on.
       function shown(last) {
