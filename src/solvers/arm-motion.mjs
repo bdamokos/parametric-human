@@ -321,11 +321,15 @@ function createCrew(skeleton, options) {
       const turns = [];
       layers.forEach(({ b, base: from }, i) => {
         if (i > 4 && !g.grasp) return;
-        const to = b.quaternion.clone(), turn = from.clone().invert().multiply(to), before = last?.[g.side]?.[i];
+        const to = b.quaternion.clone(), turn = from.clone().invert().multiply(to);
+        // While the hand stays all the way there, the pose is the same either way round.
+        // The shorter one then keeps the arm from unwinding as it lets go.
+        const before = (g.weight < 1 || !last?.[g.side]?.full) && last?.[g.side]?.[i];
         if (before ? turn.dot(before) < 0 : turn.w < 0) turn.set(-turn.x, -turn.y, -turn.z, -turn.w);
         turns.push(turn.clone());
         if (g.weight < 1) b.quaternion.copy(from).multiply(share(turn, g.weight));
       });
+      turns.full = g.weight >= 1;
       g.turns = turns;
       arm.clavicle.updateWorldMatrix(false, true);
     }
