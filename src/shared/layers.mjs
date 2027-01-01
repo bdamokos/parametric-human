@@ -665,7 +665,10 @@ function* contact(figure, level, panels, cut, closed, { skirt, tunic, above, fin
   // detail lies as the fine one does.
   const legwear = fine?.lap ? null : limbsOf(yield* innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isBare(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, { whole: true }), cut, skeleton);
   yield;
-  const lap = fine?.lap ?? (yield* seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, round: skirt && 1.5, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .018 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
+  // The hem of a knit gives way between two thighs side by side. Over a leg raised
+  // by itself a skirt needs more cloth, and a knit lies closer with less of it.
+  const knitted = coated || skirt ? 1 : Math.max(...top.map(m => m.material.userData.stretch ?? 1));
+  const lap = fine?.lap ?? (yield* seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, round: !!skirt, single: skirt ? 1.5 : 1 / knitted, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04 * knitted, pad: beneathSkirt ? outside === 'outerwear' ? .018 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
     skirt: beneathSkirt && beneath, trousers: beneathSkirt && !panels.some(p => p.kind === 'skirt'),
     parted: j => partedFront && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
   legwear, above?.over));
