@@ -147,7 +147,7 @@ export function covered(tubes, set, cloth, rest, straight) {
 
 // How far a tunic may lift a coat off the legs, how much slimmer the hips and thighs are
 // where the coat first hangs down beside them, and in how many steps they fill it.
-const lift = .02, slimmer = .08, steps = 6;
+const lift = .025, slimmer = .08, steps = 6;
 // The pelvis and the thighs made thicker by the tunic that lies near them. Laid on all that
 // at once, the hem of a coat rolls up on it and stays so.
 function thickened(tubes, set, cloth, straight) {
