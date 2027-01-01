@@ -256,7 +256,7 @@ export function createMotionComposer(human, { locomotion, body, base, tasks = []
     const time = finite(seconds, 'time');
     const entry = sample(base, { time, human }) ?? {};
     // The legs of a walk come after this. A bag at the hip waits for them, unless a hand needs it.
-    const worn = wornLevels.get(skeleton), waits = !!(worn && locomotion && !cloth);
+    const worn = wornLevels.get(skeleton), waits = !!(worn && locomotion && !cloth) && human.level?.parts?.motion !== 'joints';
     if (waits) worn.waits = true;
     try { human.setPose(entry); } finally { if (waits) worn.waits = false; }
     const walk = !sequence && sample(locomotion, { time, human });

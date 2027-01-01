@@ -95,7 +95,7 @@ function show({ human, body, hands, cloth, motion, at = t => t / motion.duration
   human.root.updateMatrixWorld(true);
   body.worn?.sleeves();
   cloth.lay(at(t));
-  wornLevels.get(human.skeleton)?.hangBags?.();
+  wornLevels.get(human.skeleton)?.afterWalk?.(0, true);
   const out = { time: t, seated: motion.seated(t), hips: body.point(V(stance.trunk.x, stance.trunk.y, stance.trunk.z)), feet: {}, hands: {} }, flex = flexOf(body, stance);
   for (const leg of ['near', 'far']) {
     const { move, from, to, rolls, knee } = legs[leg], name = body.names[leg];
