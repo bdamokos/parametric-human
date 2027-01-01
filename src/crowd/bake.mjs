@@ -222,6 +222,25 @@ function turningIn(human, things, clips) {
   return parts.filter(part => moves.has(part));
 }
 
+// Mark the points that `may` leave their joints and lie more than `far` metres
+// from where those put them. The tail of a shirt does by less in any walk.
+function leave(astray, may, { at, rest, weights, limit, matrices }, far = .1) {
+  const joints = matrices.length / 12;
+  for (let v = 0; v < astray.length; v++) {
+    if (astray[v] || !may(v) || Number.isNaN(at[3 * v])) continue;
+    let off = 0;
+    for (let r = 0; r < 3; r++) {
+      let sum = -at[3 * v + r];
+      for (let j = 0; j < joints; j++) {
+        const w = weights[v * limit + j], m = 12 * j + 4 * r;
+        if (w) sum += w * (matrices[m] * rest[3 * v] + matrices[m + 1] * rest[3 * v + 1] + matrices[m + 2] * rest[3 * v + 2] + matrices[m + 3]);
+      }
+      off += sum * sum;
+    }
+    if (off > far * far) astray[v] = 1;
+  }
+}
+
 // Some moments of each clip, to see which clothes come away from the body. Every
 // clip is made just for that and once more to be recorded: a bag stays where
 // the last pose has put it, also through the clips that follow.
@@ -381,29 +400,34 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
   // drawn a little farther away. Hands and heads don't move under their cuffs
   // and collars, and shoes would sink into the ground.
   const { position: D } = dense, free = v => D[3 * v + 1] > .15 * scale && matters(D[3 * v], D[3 * v + 1], D[3 * v + 2]) === 1;
-  // Clothes that come away lie elsewhere in the clips. They keep the points that
-  // they bend with there, and what they slide over counts as covered too: a
-  // strap across the chest would sink into the dress where only the way it lay
-  // before is drawn farther away. So would the cuff of a crutch into the sleeve,
-  // however loose that is: nothing that somebody uses counts as covered.
+  // Cloth that leaves the joints lies elsewhere in the clips. It keeps the points
+  // that it bends with there, or a knee would come through the flat front of a
+  // skirt in a squat. What clothes slide over that come away counts as covered
+  // too: a strap across the chest would sink into the dress where only the way it
+  // lay before is drawn farther away. So would the cuff of a crutch into the
+  // sleeve, however loose that is: nothing that somebody uses counts as covered.
   dense.poses = [];
   const { layer } = dense, loosened = layer.some(l => l > 1), held = new Set(), isThing = v => D[3 * v] >= side - .02, grips = v => { point.fromArray(D, 3 * v); return hands.some(h => h && point.distanceTo(h) < .1 * scale); };
-  if (loosened || things.length) {
-    const track = follow(soup, dense, vertexNormals(dense), rays);
+  let { weights, label } = carry(dense, soup, rays, stand, limit);
+  if (Object.keys(clips).length) {
+    const track = follow(soup, dense, vertexNormals(dense), rays), astray = Uint8Array.from(layer, l => +(l > 1)), isCloth = v => /^Garment_/.test(soup.parts[label[v]]?.name), count = loosened || things.length ? 8 : 2, here = new Matrix4();
     let moment = 0;
-    for (const _ of glance(human, things, clips)) {
+    for (const _ of glance(human, things, clips, count)) {
       const at = track();
       if (things.length) coverIn(at, dense.index, { over: isThing, may: v => !held.has(v) && !isThing(v) && D[3 * v + 1] > .15 * scale && !grips(v) }, v => held.add(v));
-      if (!loosened) continue;
-      coverIn(at, dense.index, { over: u => layer[u] > 1, on: (v, u) => !layer[v] || layer[u] < layer[v], may: v => layer[v] !== 1 && !dense.under[v] && !isThing(v) && free(v) }, v => { dense.under[v] = 1; });
-      // Every fourth is enough to tell where the cloth bends.
-      if (moment++ % 4 === 0) dense.poses.push(at.map((x, i) => (layer[Math.floor(i / 3)] > 1 ? x : NaN)));
+      if (loosened) coverIn(at, dense.index, { over: u => layer[u] > 1, on: (v, u) => !layer[v] || layer[u] < layer[v], may: v => layer[v] !== 1 && !dense.under[v] && !isThing(v) && free(v) }, v => { dense.under[v] = 1; });
+      // Two moments of a clip are enough to tell where the cloth bends.
+      if (moment++ % (count / 2)) continue;
+      dense.poses.push(at);
+      leave(astray, isCloth, { at, rest: track.rest, weights, limit, matrices: jointsOf(base.map(bone => bone.matrixWorld), inverse, here) });
     }
+    if (astray.includes(1)) for (const at of dense.poses) astray.forEach((is, v) => { if (!is) at[3 * v] = NaN; });
+    else dense.poses = [];
     human.setPose(reference);
     restore();
   }
   // A shirt that is loose under a coat still lies before the chest.
-  let source = dense, { wall, veiled } = dense, under = reachOut(dense.under, dense, free).map((u, v) => Math.max(layer[v] > 2 ? .7 * u : u, held.has(v) ? .25 : dense.laps?.has(v) ? .1 : 0)), { weights, label } = carry(dense, soup, rays, stand, limit);
+  let source = dense, { wall, veiled } = dense, under = reachOut(dense.under, dense, free).map((u, v) => Math.max(layer[v] > 2 ? .7 * u : u, held.has(v) ? .25 : dense.laps?.has(v) ? .1 : 0));
   function reduce(triangles) {
     const { position: P } = source, leads = strongest(weights, limit), light = simplify(source, triangles, {
       importance: a => matters(P[3 * a], P[3 * a + 1], P[3 * a + 2]) ** 2 * (veiled[a] ? .1 : 1),
