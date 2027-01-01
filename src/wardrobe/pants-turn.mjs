@@ -16,13 +16,13 @@ export function turnedLegs({ skeleton: { bones, boneInverses }, geometry }, { le
     if (share * (parts[0] + parts[1]) > .01) held.push({ id, share, parts });
   }
   const skin = poser(held.map(({ id }) => id)), m = new Matrix4(), q = new Quaternion(), p = new Vector3(), was = new Vector3(), by = new Vector3();
-  // Tells whether anything moved. Up to 15 degrees, as in everyday stances and a walk, nothing shows and nothing is worked out.
+  // Tells whether anything moved. Up to 10 degrees, as in everyday stances and a walk, nothing shows and nothing is worked out.
   return toPelvis => {
     for (const leg of own) {
       q.setFromRotationMatrix(m.multiplyMatrices(bones[leg.bone].matrixWorld, boneInverses[leg.bone]).premultiply(toPelvis));
       leg.way.setFromMatrix4(m);
       const angle = 2 * Math.atan2(leg.axis.dot(q), q.w), turn = angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
-      leg.turn = turn * smoothstep(Math.abs(turn), .26, .55);
+      leg.turn = turn * smoothstep(Math.abs(turn), .17, .35);
     }
     if (!own.some(({ turn }) => turn)) return false;
     skin.pose(toPelvis);

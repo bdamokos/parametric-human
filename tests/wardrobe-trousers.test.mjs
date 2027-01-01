@@ -75,7 +75,7 @@ test('trousers keep their outline round the hips when the thighs turn out or in'
     };
     try {
       const plain = outline(0);
-      for (const twist of [-35, 20, 40]) for (const [name, rows] of Object.entries(outline(twist))) rows.forEach((reach, row) => {
+      for (const twist of [-35, 12, 20, 40]) for (const [name, rows] of Object.entries(outline(twist))) rows.forEach((reach, row) => {
         const out = Math.round(1000 * (reach - plain[name][row]));
         assert.ok(out < 12, `${id}, thighs turned by ${twist} degrees: ${out} mm further out at the ${name}, ${2 * row - 6} cm below the hip joint`);
       });
