@@ -114,10 +114,7 @@ test('a bent elbow stays inside a kimono sleeve', on, async () => {
 // arm where the seam had turned further than the cloth.
 test('an arm stays inside a kimono sleeve with folded arms, a hand on the hip and hands behind the back', on, async () => {
   const faults = [];
-  // With most seeds, among them the second one, a lean woman twists an upper arm by 165
-  // degrees to fold them. The strain of that is .289, and nobody takes a pose over .045
-  // unasked. The cloth is pinched there, and has a limit of its own.
-  for (const [family, build, uses, levels, seed = 2, limit = 10] of [['female', undefined, ['crossed', 'hip', 'behind'], [0, 1]], ['female', 'lean', ['crossed', 'hip', 'behind'], [0], 4], ['female', 'lean', ['crossed'], [0], 2, 34], ['male', 'broad', ['crossed', 'behind'], [0]]]) {
+  for (const [family, build, uses, levels] of [['female', undefined, ['crossed', 'hip', 'behind'], [0, 1]], ['female', 'lean', ['crossed', 'hip', 'behind'], [0]], ['male', 'broad', ['crossed', 'behind'], [0]]]) {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { build, wardrobe: ['kimono'] }), motion = createGarmentMotion(human), p = new Vector3();
     const ofArm = human.skeleton.bones.map(b => /^(upper|lower)arm/.test(b.name)), arms = ['l', 'r'].map(side => ['upperarm_', 'lowerarm_', 'hand_'].map(name => patternPoint(human, name + side)));
     // From below the seam to the middle of the forearm.
@@ -127,9 +124,9 @@ test('an arm stays inside a kimono sleeve with folded arms, a hand on the hip an
       const [shoulder, elbow, wrist] = arms[+(p.fromBufferAttribute(position, i).x * arms[0][0].x < 0)];
       return share > .9 && p.distanceTo(shoulder) > .13 && p.distanceTo(wrist) > .5 * elbow.distanceTo(wrist);
     });
-    const { ways, ...standing } = planStanding(human, { seed, uses });
+    const { ways, ...standing } = planStanding(human, { seed: 2, uses });
     for (const way of ways.slice(1)) {
-      const { pose } = createIdleLife({ seed, standing: { ...standing, first: 1, ways: [way, way] }, restlessness: 0 }).sample(0, { pose: { surfaceY: 0 } });
+      const { pose } = createIdleLife({ seed: 2, standing: { ...standing, first: 1, ways: [way, way] }, restlessness: 0 }).sample(0, { pose: { surfaceY: 0 } });
       for (const lod of levels) {
         human.setLOD(lod);
         human.setPose(pose);
@@ -137,7 +134,7 @@ test('an arm stays inside a kimono sleeve with folded arms, a hand on the hip an
         human.root.updateMatrixWorld(true);
         const shown = human.lod[lod].filter(m => m.visible), bare = bareSkin(shown.filter(m => m.material.name === 'Human_skin'), shown.filter(m => clothes.test(m.material.name)), covered, shown);
         // The large triangles of the simple cloth leave a gap in the crook of the arm, in the shade.
-        if (bare.length > (lod ? 60 : limit)) faults.push([family, build, 'seed', seed, way.use, 'LOD' + lod, bare.length].join(' '));
+        if (bare.length > (lod ? 60 : 10)) faults.push([family, build, way.use, 'LOD' + lod, bare.length].join(' '));
       }
       human.setLOD(0);
     }
@@ -282,6 +279,28 @@ function gettingUp({ skeleton }) {
   try { planBalanceRecovery({ skeleton, route, events: [{ type: 'push', at: 2.3, force: { x: 0, z: -900 } }] }); } catch (error) { ({ fall } = error); }
   return planGetUp({ skeleton, from: planFall({ skeleton, fall }) });
 }
+
+// The weight of the bag drew the sleeve off the elbow of an arm that hung a little bent, so
+// that it was in two pieces.
+test('the elbows stay inside the sleeves of a kimono that somebody gets up from the floor in', on, async () => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { age: 33, wardrobe: ['kimono'] }), motion = createGarmentMotion(human), { skeleton } = human, up = gettingUp(human), p = new Vector3();
+  const ofArm = skeleton.bones.map(b => /^(upper|lower)arm/.test(b.name)), elbows = ['l', 'r'].map(side => patternPoint(human, 'lowerarm_' + side));
+  const near = ({ geometry: { attributes: { position, skinIndex, skinWeight } } }, ids) => ids.every(i => {
+    let share = 0;
+    for (let j = 0; j < 4; j++) if (ofArm[skinIndex.getComponent(i, j)]) share += skinWeight.getComponent(i, j);
+    p.fromBufferAttribute(position, i);
+    return share > .9 && elbows.some(elbow => p.distanceTo(elbow) < .1);
+  });
+  for (const time of ['step', 'push']) {
+    evaluateGetUp(skeleton, up, up.times[time]);
+    motion.settle();
+    human.root.updateMatrixWorld(true);
+    const shown = human.lod[0].filter(m => m.visible), bare = bareSkin(shown.filter(m => m.material.name === 'Human_skin'), shown.filter(m => clothes.test(m.material.name)), near, shown);
+    assert.ok(bare.length <= 10, `${time}: ${bare.length} bare points`);
+  }
+  motion.dispose();
+  human.dispose();
+});
 
 // One raised thigh passed for a seat, on which the end lay flat in the air, and on all fours
 // it went on through the floor.
