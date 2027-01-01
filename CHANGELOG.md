@@ -21,6 +21,13 @@ Skin, faces and bodies:
 - Somebody who sits with [`createMuscleTissue`](docs/muscle-tissue.md) and `seat` touches the seat. Before, a gap of 3 to 6 mm stayed under them.
 - With [hair physics](docs/hair-physics.md), hair over the forehead keeps its roots in a walk. It slid up and down by up to 3 cm with every step.
 
+Walking and movement:
+
+- The hands of a pregnant figure go round the hips as it gets up from a squat.
+- The hips roll past the mark and back when a walk stops.
+- Who sets off to the side or back [walks out of the turn](docs/walking.md#turning-round), eyes and head first, and old people turn in smaller steps.
+- Plans for queues and groups leave room for the elbow of somebody who waits with a hand on the belly.
+
 Speed:
 
 - Putting a dressed adult together takes about a sixth less time in Node and in Chrome, and gives the same figure. The pictures of skin, eyes, hair, nails and cloth are made when they are first drawn or read, so the first drawing takes longer. From loading the page to the first picture Chrome needs about 5% less time.

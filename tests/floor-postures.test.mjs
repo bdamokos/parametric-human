@@ -354,6 +354,20 @@ for (const family of ['female', 'male']) test(`the forearms lie on the knees of 
   }
 });
 
+// On the way from the knees to the sides a hand went up to 62 mm deep through a hip that pregnancy has made wider.
+for (const weeks of [26, 38]) test(`the hands go round the hips as somebody in week ${weeks} gets up from a squat`, { skip }, async () => {
+  const human = await figure('female', { pregnancy: weeks, wardrobe: ['basic_top', 'jeans', 'court_sneaker'] });
+  for (const heels of ['flat', 'raised']) {
+    const rise = floorToStand(human, { from: 'deep_squat', heels });
+    for (const share of [.7, .75, .8, .85, .9]) {
+      rise.sample(share * rise.duration);
+      const deep = Math.round(1000 * sinking(human).hands);
+      assert.ok(deep < 10, `heels ${heels}: at ${share} of the way a hand is ${deep} mm deep in a hip`);
+    }
+    rise.dispose();
+  }
+});
+
 // The waistband came out through the back of the coat for a moment.
 test('the waist of a skirt stays under a coat on the way up', { skip }, async () => {
   const human = await figure('female', { wardrobe: LAYERS['a skirt under a coat'] }), skirt = human.lod[0].find(mesh => mesh.userData.hangs), tails = human.lod[0].find(mesh => mesh.material.name === 'Garment_outerwear' && mesh.userData.contact === false);

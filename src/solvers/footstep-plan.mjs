@@ -451,7 +451,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   profile = 'adult', stanceWidth, pregnancy = 0, stepRoom = 0, enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities, mood: feeling,
-  variability: varied, seed = 0, ground: surface, soles, load: burden, carrying, short = 0, standing, toeOut, onward = false, gathers = 1, gravity, heels, stairs,
+  variability: varied, seed = 0, ground: surface, soles, load: burden, carrying, short = 0, standing, toeOut, onward = false, leaves: leaving = onward, gathers = 1, gravity, heels, stairs,
 }) {
   const small = girth(legLength, profile), carried = pregnancyAmounts(pregnancy)?.gait;
   // A pregnancy widens and slows what the caller leaves open.
@@ -551,7 +551,7 @@ export function buildPlan({
   const uneven = { swing: variability && clamp(.04 + .11 * habit(70), -.25, .25), length: clamp(.011 * habit(71), -.03, .03), time: clamp(.009 * habit(72), -.025, .025) };
   // A weaker leg is spared: less time on it, a shorter step past it, and the
   // trunk over it.
-  const spared = walker.weaker && 1 - walker.weaker.strength;
+  const spared = walker.weaker && 1 - walker.weaker.strength, unsure = Math.max(0, caution - .12);
   let side = opening ? open(opening) : weightBias < 0 ? 'left' : 'right';
   let wide = Math.abs(heading - startYaw) > 65 * degree;
   // On the way ahead the foot behind goes first, or the first step gets too long.
@@ -624,11 +624,9 @@ export function buildPlan({
     const end = yaw + change;
     // The foot on the side of the turn opens and the other one follows round
     // it. No hip opens much past a right angle, so a wide turn takes two goes.
-    if (Math.abs(change) > 90 * degree) {
-      const middle = yaw + change / 2;
-      place(plant(center, middle, side), 'pivot');
-      place(plant(center, middle, side), 'pivot');
-    }
+    // Somebody who stands less surely takes smaller ones.
+    const from = yaw, goes = Math.ceil(Math.abs(change) / (Math.max(45, 90 - 120 * unsure) * degree) - 1e-9);
+    for (let k = 1; k < goes; k++) for (let foot = 0; foot < 2; foot++) place(plant(center, from + k * change / goes, side), 'pivot');
     if (stop && ends) {
       stand('pivot');
       stand('close');
@@ -644,12 +642,13 @@ export function buildPlan({
     // With `onward` the turn is part of the walk: the foot on that side opens it
     // with a step along the way, and the other one goes past it. In a wider turn
     // that one first comes round beside it, once or twice, and the first foot
-    // opens again. The hips never turn far over the foot that carries.
+    // opens again. The hips never turn far over the foot that carries. A step
+    // gets as long as the body already faces the way, or it is a lunge aside.
     let begun = 0;
     const round = step => { step.comes = Math.min(1, Math.abs(step.to.yaw - step.from.yaw) / (90 * degree)); };
     if (!micro && wide) {
-      const angle = Math.abs(heading - yaw) / degree, rounds = angle > 72 ? Math.ceil(angle / 64) - 1 : 0;
-      if (onward && !ground && distance > (rounds > 1 ? 1.9 : 1.4) * legLength) {
+      const angle = Math.abs(heading - yaw) / degree, rounds = angle > 72 ? Math.ceil(angle / Math.max(45, 64 - 90 * unsure)) - 1 : 0;
+      if ((onward || leaving && angle > 65) && !ground && distance > (rounds > 1 ? 1.9 : 1.4) * legLength) {
         const from = yaw, change = heading - yaw, way = Math.sign(change) * degree;
         const opens = (to, which, advance, radius) => {
           side = which;
@@ -661,7 +660,7 @@ export function buildPlan({
         const first = open(change);
         for (let k = 1; k <= rounds; k++) {
           const there = k * angle / (rounds + 1);
-          opens(there - 3, first, (k > 1 ? .5 : .34) * legLength);
+          opens(there - 3, first, (k > 1 ? .5 : .34) * Math.max(.2, Math.cos((angle - there + angle / (rounds + 1) / 2) * degree)) * legLength);
           opens(there + 3, other(first), 0, passingWidth + .02 * small - walkRadius(begun));
         }
         if (!rounds) opens(angle - 10, first, .34 * legLength);
@@ -855,6 +854,7 @@ export function buildPlan({
   for (const step of steps) {
     // A foot that comes round takes longer.
     if (step.comes) step.duration *= 1 + .3 * step.comes;
+    if (step.comes || step.kind === 'pivot') step.duration *= 1 + unsure;
     if (step.vary) step.duration *= 1 + step.vary.duration;
     if (spared && step.kind === 'walk') step.duration *= 1 + (step.side === walker.weaker.side ? .15 : -.15) * spared * step.roll;
     step.duration /= paceScale;

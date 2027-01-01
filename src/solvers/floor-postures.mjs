@@ -42,6 +42,8 @@ function read(human, options, extra) {
   return { skirt, belly, side, variant, heels, task, age, power, ease, old, origin: new Vector3(finite(x, 'x'), finite(y, 'y'), finite(z, 'z')), yaw: finite(yaw, 'yaw') };
 }
 
+const smooth = x => { const u = clamp(x, 0, 1); return u * u * (3 - 2 * u); };
+
 // Somebody with stiff ankles squats on the balls of the feet.
 const heelsOf = ({ heels, ease }) => heels === 'auto' ? ease < .45 ? 'raised' : 'flat' : heels;
 
@@ -191,7 +193,10 @@ function* routeUp(from, set, { body, hands: solver, fit }, support) {
     // The hands open in front of the knees before they come down at the sides.
     const open = yield* fit({ ...spec, trunk: { ...spec.trunk, y: .8, z: .7 * spec.trunk.z, lean: spec.trunk.lean + 9, bend: spec.trunk.bend + 5 },
       hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand, { kind: 'at', at: [s * .3, .64, .5], fingers: [-s * .15, -.9, .4], palm: [-s, -.1, -.3], elbow: [s * .6, .8, .1], on: 'chest' }])) });
-    for (const [list, leg] of [[near, 'near'], [far, 'far']]) { move(list, high[leg], 0, .7 * t); move(hold[leg], open.holds[leg], .1 * t, .47 * t, { lift: 0 }); move(hold[leg], high.holds[leg], .47 * t, .95 * t, { lift: 0 }); }
+    // On their way down they go round hips that pregnancy has made wider.
+    const begin = .47 * t, until = set.belly ? t : .95 * t;
+    const round = leg => now => { const u = (now - begin) / (until - begin); return V(body.k * body.legs[leg].sign * .1 * set.belly * smooth(u / .4) * smooth((1 - u) / .2), 0, 0).applyQuaternion(body.facing); };
+    for (const [list, leg] of [[near, 'near'], [far, 'far']]) { move(list, high[leg], 0, .7 * t); move(hold[leg], open.holds[leg], .1 * t, begin, { lift: 0 }); move(hold[leg], high.holds[leg], begin, until, { lift: 0, ...set.belly && { off: round(leg) } }); }
     return finish(high);
   }
 
