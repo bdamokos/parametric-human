@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Bone, Float32BufferAttribute, MeshBasicMaterial, PlaneGeometry, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3 } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { Bone, BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, PlaneGeometry, Skeleton, SkinnedMesh, Triangle, Uint16BufferAttribute, Vector3 } from 'three';
+import { assembleHuman, bindGarment, fittedPositions, transferSkin } from 'parametric-human';
 import { bakeClip, rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { RAISED, raiseClothes, raisedShare } from '../src/shared/raised-arm.mjs';
@@ -73,6 +73,51 @@ for (const family of ['female', 'male']) test('cloth goes with the skin round a 
   for (const mesh of [skins[0], cloths[0]]) for (const name of Object.values(RAISED)) assert.equal(mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]], 0);
   now.dispose();
   off.dispose();
+});
+
+for (const family of ['female', 'male']) test('a garment that a page binds follows a raised arm, ' + family, needs, async () => {
+  // Fails if only the clothes of the library know the shape: the shoulder then comes out through a suit
+  // that somebody made, by up to 34 mm. Or if one geometry on two people is changed for both, or if the
+  // knees and the shoulders each take a copy and one loses what the other did.
+  const source = await base(family), [figure, other] = [1, 2].map(() => assembleHuman(source, { family, level: 'live' }));
+  const body = figure.lod[1].find(mesh => mesh.material.name === 'Human_skin'), { normal } = body.geometry.attributes, { raised_l, raised_r } = body.morphTargetDictionary;
+  const suit = gap => {
+    const cut = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(fittedPositions(body).map((v, k) => v + gap * normal.array[k]), 3)).setIndex(body.geometry.index);
+    cut.computeVertexNormals();
+    return transferSkin(cut, body);
+  };
+  const spare = suit(.003), cuts = [.003, .006, .010].map(suit), sewn = cuts.map(cut => cut.attributes.position.array.slice()), bind = (to, cut) => bindGarment(to, cut, new MeshBasicMaterial(), { lod: 1 });
+  const worn = cuts.map(cut => bind(figure, cut)), still = bind(other, cuts[0]);
+  const moves = [raised_l, raised_r].map(m => body.geometry.morphAttributes.position[m]), v = new Vector3(), n = new Vector3(), { array } = body.geometry.index;
+  const near = Array.from({ length: array.length / 3 }, (_, k) => [...array.subarray(3 * k, 3 * k + 3)]).filter(face => face.some(i => moves.some(move => v.fromBufferAttribute(move, i).length() > 1e-5)));
+  assert.ok(near.length > 500, near.length + ' faces round the shoulders');
+  // Skin that lies outside the cloth that was cut on it, in cm². In the folds of the armpit there is always some.
+  const under = new Triangle(), over = new Triangle(), middle = new Vector3();
+  const through = mesh => near.reduce((sum, face) => {
+    face.forEach((i, c) => [[body, under], [mesh, over]].forEach(([from, to]) => from.getVertexPosition(i, to['abc'[c]])));
+    return over.getNormal(n).dot(over.getMidpoint(v).sub(under.getMidpoint(middle))) < 0 ? sum + 1e4 * under.getArea() : sum;
+  }, 0);
+  const bent = { joints: { ...arms(170, 8).joints, knee_l: { flex: 110 }, knee_r: { flex: 110 } } };
+  for (const pose of [arms(120), arms(170), bent]) {
+    figure.setPose(pose);
+    figure.root.updateMatrixWorld(true);
+    worn.forEach((mesh, k) => assert.ok(through(mesh) < 40, `${through(mesh)} cm² of skin come through cloth that was cut ${[3, 6, 10][k]} mm off it`));
+  }
+  const late = bind(figure, spare);
+  figure.setPose(arms(170));
+  figure.root.updateMatrixWorld(true);
+  assert.ok(through(late) < 40, `${through(late)} cm² through a garment put on with the arms up`);
+  figure.setPose({});
+  for (const mesh of [...worn, late]) for (const name of Object.values(RAISED)) assert.equal(mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]], 0);
+  worn.forEach((mesh, k) => assert.deepEqual(mesh.geometry.attributes.position.array, sewn[k]));
+  assert.equal(still.geometry, cuts[0]);
+  assert.ok(!cuts[0].morphAttributes.position);
+  // A garment that has been taken off is left alone.
+  figure.lod[1].splice(figure.lod[1].indexOf(late), 1);
+  figure.setPose(arms(170));
+  assert.equal(late.morphTargetInfluences[late.morphTargetDictionary.raised_l], 0);
+  figure.dispose();
+  other.dispose();
 });
 
 for (const family of ['female', 'male']) test('the hem of a short sleeve stays outside a raised arm, ' + family, needs, async () => {
