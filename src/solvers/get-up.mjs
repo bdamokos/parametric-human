@@ -6,7 +6,7 @@ import { adultParents } from '../shared/grown.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { about, armOf, build, drawBody, floorOf, pairsOf, palmDown, reachArm, reachLeg, RUB, slerp, turned, unit, UP, X, Y } from './fall-body.mjs';
-import { evaluateFall, poseFall, sampleFall } from './fall.mjs';
+import { evaluateFall, sampleFall } from './fall.mjs';
 import { clamp, degree, sign } from './footstep-plan.mjs';
 import { planFootsteps, poseWalk } from './footstep-pose.mjs';
 import { sitUp } from './get-up-sit.mjs';
@@ -53,7 +53,7 @@ export function planGetUp(options) {
   // The whole way is planned at a pace of 1 and takes `pace` times as long as it is shown, so that hands, knees and feet keep their places however fast it goes.
   const old = clamp((age - 35) / 50, 0, 1), fit = strength ?? 1 - .7 * old, pace = .75 + .25 * old + .5 * (1 - fit) * (1 - old);
   if (from) giveBack(skeleton);
-  const rig = rigFor(skeleton), kept = snapshot(skeleton), lies = () => from ? poseFall(skeleton, from, from.duration) : pose(skeleton, kept);
+  const rig = rigFor(skeleton), kept = snapshot(skeleton), lies = () => from ? evaluateFall(skeleton, from, from.duration, { bags: false }) : pose(skeleton, kept);
   try {
     const { ground, gravity } = from?.until.route ?? {}, body = build(skeleton, rig, { early: lies, now: lies, step: 1, uneven: ground }), start = snapshot(skeleton);
     if (!from && (low(body) > .1 || body.of.get('pelvis').p[1] > .4 * rig.legLength)) throw new RangeError('Expected a figure that lies on the floor, at the height 0');
@@ -330,7 +330,7 @@ export function evaluateGetUp(skeleton, plan, t) {
   const free = snapshot(skeleton).map(b => new Quaternion(...b.q));
   poseWalk(skeleton, plan.walk, 0);
   const end = snapshot(skeleton);
-  if (plan.before) poseFall(skeleton, plan.before, plan.from);
+  if (plan.before) evaluateFall(skeleton, plan.before, plan.from, { bags: false });
   const lay = plan.start ?? snapshot(skeleton);
   const ends = clamp((time - start) / (stand - start), 0, 1);
   skeleton.bones.forEach((b, i) => { b.position.fromArray(lay[i].p); b.quaternion.fromArray(slerp(lay[i].q, end[i].q, ends)); });

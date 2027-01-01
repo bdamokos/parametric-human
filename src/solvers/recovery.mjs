@@ -383,15 +383,15 @@ export function sampleBalanceRecovery(plan, t) {
     planted: Object.fromEntries(sides.map(side => [side, read[side].off(time) < .5 && !route.steps.some(s => s.side === side && clock > s.lift && clock < s.land)])) };
 }
 
-// Poses the skeleton at time t, in place of evaluateLocomotionPose().
-export function evaluateBalanceRecovery(skeleton, plan, t) {
+// Poses the skeleton at time t, in place of evaluateLocomotionPose(). What goes on
+// to move the figure leaves its `bags` for later.
+export function evaluateBalanceRecovery(skeleton, plan, t, { bags = true } = {}) {
   const frame = poseRecovery(skeleton, plan, t);
-  wornLevels.get(skeleton)?.afterWalk?.(frame.striding);
+  if (bags) wornLevels.get(skeleton)?.afterWalk?.(frame.striding);
   return frame;
 }
 
-// Without the bags, for what goes on to move the figure.
-export function poseRecovery(skeleton, plan, t) {
+function poseRecovery(skeleton, plan, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
   grownUp(skeleton, plan.events);
   const pose = t => poseCatch(skeleton, plan, t);
