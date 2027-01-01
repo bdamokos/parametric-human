@@ -87,7 +87,7 @@ export function createFloorCoats(human, body, floorY, below) {
   for (const order of [...new Set(long.map(orderOf))].sort((a, b) => a - b)) {
     const panels = long.filter(p => orderOf(p) === order), main = panels.find(p => p.data.level === 0) ?? panels[0], turn = main.data.open && worn.quietly(() => roundFrom(main));
     nets.push(createNet(human, body, floorY, { panels: worn.quietly(() => panels.map(p => ({ mesh: p.mesh, level: p.data.level, cloth: clothOf(p, turn), belt: p.data.belt, centre: p.data.centre }))),
-      sewnOn: worn.quietly(() => seamsOf(human, panels)), top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, lap }, vent) => vent.a ? lap : front, below: [...below, ...nets], threads, bend: BEND }));
+      sewnOn: worn.quietly(() => seamsOf(human, panels)), top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, open: Boolean(turn), vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, lap }, vent) => vent.a ? lap : front, below: [...below, ...nets], threads, bend: BEND }));
   }
   return nets;
 }
