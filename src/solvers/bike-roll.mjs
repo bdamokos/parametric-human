@@ -83,7 +83,7 @@ export function planRoll({ ride, pace, pushes = 2 }) {
 // Getting off while the bicycle rolls is looked at backwards in time, as the way on: `s` is
 // the seconds left until both feet are on the road. The brakes take the speed away while the
 // leg comes over, one foot steps down ahead of the hips and takes the rest of it.
-const OFF = { walking: 1.05, stay: .62, over: 1.6, lands: -.13, heel: .25, hips: [.26, -.05] };
+const OFF = { walking: 1.05, stay: .62, over: 1.6, lands: -.13, heel: .25, hips: [.26, -.05], away: .4, calm: .9 };
 // The last second before the brakes at which the near pedal is on its way down, so that the
 // cranks run out with it at the bottom.
 function leavesAt({ read }, rest, low) {
@@ -94,10 +94,10 @@ function leavesAt({ read }, rest, low) {
 export function planRollOff({ ride, pace }) {
   const { rig, L, bike } = ride, rest = ride.rest.at(-1), { side, k } = rest, way = other(side), low = ROLL.low * degree - phaseOf(side, 0);
   const { leaves, rate, far } = leavesAt(ride, rest, low), last = rideMoment(ride, leaves), { position: begin, quaternion } = groundAt(ride, leaves), yaw = ride.read.turn(leaves), into = quaternion.clone().invert();
-  const local = q => { const own = into.clone().multiply(q); return k > 0 ? own : flip(own); }, clock = pace / Math.sqrt(L / .84);
+  const local = q => { const own = into.clone().multiply(q); return k > 0 ? own : flip(own); }, clock = OFF.calm * pace / Math.sqrt(L / .84);
   const plan = { ride, rig, rest, side, way, k, L, last, joins: leaves, leaves, quaternion, yaw, rolls: true, off: true, into, local };
   const goal = last.speed / clock, walking = Math.min(OFF.walking, goal), stance = [[ROLL.first, ROLL.first + OFF.stay]], pushed = stance[0][1], land = pushed + OFF.over, runs = 2 * far / (rate / clock), length = land + Math.max(.9, runs);
-  const speedAt = s => walking * ramp(s, ROLL.first - .1, pushed + .1) + (goal - walking) * ramp(s, pushed + .1, length + .35);
+  const speedAt = s => walking * ramp(s, ROLL.first - .1, pushed + .1) + (goal - walking) * ramp(s, pushed + .1, length);
   const n = Math.ceil(length * HZ) + 1, d = length / (n - 1), rolled = [0], cranks = Array.from({ length: n }, (_, i) => last.angle + far * (1 - clamp(1 - (length - i * d) / runs) ** 2));
   for (let i = 1; i < n; i++) rolled.push(rolled[i - 1] + speedAt((i - .5) * d) * d);
   const total = rolled.at(-1), forward = v(0, 0, 1).applyQuaternion(quaternion);
@@ -176,8 +176,10 @@ function footAt(plan, frame, side) {
   if (t >= land) return footOn(plan, frame, side);
   const foot = { hip, ...pushing(plan, t) };
   if (t <= pushed) return foot;
+  // A foot that comes down ahead of the hips has further to go.
+  const away = plan.off ? OFF.away : .32;
   const [x, y, z] = plan.swing(t), up = cycle.at(v(k * x * L, y * L - ride.axle, z * L)), home = ramp(t, land - .5, land);
-  foot.ankle.lerp(up, ramp(t, pushed, pushed + .32));
+  foot.ankle.lerp(up, ramp(t, pushed, pushed + away));
   const on = footOn(plan, { ...frame }, side), [px, py, pz] = plan.knee(t);
   Object.assign(foot, { pole: v(k * px, py, pz).applyQuaternion(quaternion), free: ramp(t, pushed, pushed + .4) * (1 - home), knees: mix(plan.yaw, on.knees, home), planted: false });
   // In the air the sole hangs from the shin with the toes a little down.
