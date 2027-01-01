@@ -124,9 +124,9 @@ export function* createMouth(figure) {
   function pose(weights, posture = {}, { side = 0, swallow = 0 } = {}, again = false) {
     const ask = JSON.stringify([weights, posture, side, swallow]);
     if (again && ask === asked) return { ...given };
-    asked = null;
     if (!(Math.abs(side) <= SIDEWAYS)) throw new RangeError('Expected mouth.side from -' + SIDEWAYS + ' to ' + SIDEWAYS);
     if (!(swallow >= 0 && swallow <= 1)) throw new RangeError('Expected mouth.swallow from 0 to 1');
+    asked = ask;
     if (figure.form.teethSpaced) weights = keepSmall(weights);
     const angle = jaw(weights, side), hinge = new Matrix4().multiplyMatrices(toMouth, posed[JAW]).multiply(frame);
     let result;
@@ -141,7 +141,6 @@ export function* createMouth(figure) {
     for (const throat of throats) throat(swallow);
     for (const name of chain.slice(1)) place(name);
     bones[JAW].updateMatrixWorld(true);
-    asked = ask;
     given = SEAL in weights ? { ...weights, [SEAL]: result.seal } : { ...weights };
     return { ...given };
   }

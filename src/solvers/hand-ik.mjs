@@ -203,6 +203,7 @@ function setup(r, goals, spine, spineWeight = 1, { probe, settled } = {}) {
 // solver, and stretch after a target the elbow alone can hardly reach.
 function girdleFor(g, turn, stretch) {
   g.angles = g.girdle.pose(g.arm.side, turn, { ...g.controls, stretch }, g.alone);
+  if (g.alone) for (const bone of [g.arm.clavicle, g.arm.scapula, g.arm.upper]) bone.updateWorldMatrix(false, false);
   g.shoulder = point(g.arm.upper);
 }
 function collar(g, axes, arm) {
