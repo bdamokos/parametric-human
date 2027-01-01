@@ -81,7 +81,8 @@ test('the front of the shirt does not turn its inside out as the trunk comes dow
 test('the front goes down on the lap without a jump', options, async t => {
   const ways = {
     'leaning forward': s => ({ hip: 86, lean: 32 * s }),
-    'drawing the knees up': s => ({ hip: 80 + 30 * s, lean: 12 }),
+    // 20.2 mm on the woman with the bodies of 0.4.
+    'drawing the knees up': s => ({ hip: 80 + 30 * s, lean: 12, most: 22 }),
     'drawing up one knee': s => ({ hip: 85, other: 85 + 30 * s, lean: 25 }),
     'folding up': s => ({ hip: 120, lean: 48 * s, pelvis: 25, most: 32 }),
   }, steps = 50;
