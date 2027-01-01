@@ -26,13 +26,15 @@ function young(weights) {
   const { expr_lip_pucker: pucker = 0, expr_lip_funnel: funnel = 0, expr_lip_tuck: tuck = 0, expr_lip_seal: seal = 0 } = weights, out = { ...weights };
   // An sh draws its funnel of lips apart. In a small mouth that leaves the two big front teeth alone
   // in a dark hole. An oo makes less of a funnel, and an s beside it needs the gap.
-  const less = 1 - .9 * clamp((funnel - .18) / .12) * (1 - clamp(tuck));
+  const hiss = clamp((funnel - .18) / .12) * (1 - clamp(tuck)), less = 1 - .65 * hiss;
   for (const name of LIFTS) if (weights[name]) out[name] *= less;
   // Their lips are full for a small jaw, and would all but close an oo or an s beside it. So the light
   // closing that goes with rounding falls away, and the jaw opens a little more unless it is shut.
   if (seal) out.expr_lip_seal = seal * clamp((seal - .15) / .25);
   const jaw = weights.jaw_open ?? 0, round = clamp(2 * pucker) * clamp(jaw / .05) * clamp((.3 - jaw) / .14) * (1 - clamp(tuck)) * (1 - clamp(2 * seal - .3));
-  if (round) out.jaw_open = jaw + .025 * round;
+  // The funnel drops the jaw a little. In the narrow opening of their sh the gap between the rows of
+  // teeth would show as a black band, so the jaw takes that back.
+  if (round || hiss) out.jaw_open = jaw + .025 * round - .075 * funnel * hiss;
   return out;
 }
 

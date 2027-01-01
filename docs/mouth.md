@@ -174,7 +174,7 @@ After the weights are set, the runtime measures the lips of the posed figure at 
 
 The lips enter the teeth by at most 0.41 mm. The tongue stays clear of them.
 
-`figure.mouth` reports the result of the last pose: `jaw` in radians, `opening` and `bite` in millimetres and `contact`, the number of tongue vertices that press against something.
+`figure.mouth` reports the result of the last pose: `jaw` in radians, `opening` and `bite` in millimetres and `contact`, the number of tongue vertices that press against something. `opening` is the largest distance between the lips on their inner side, next to the teeth. It is 0 when they are shut. Seen from the front the gap is smaller where the lips curl: about 5 mm of 7 in "ee", 3 of 5 in "oo", and 2 to 3 of 9 in *f* and *v*, where the upper teeth fill the rest.
 
 ## Teeth of one's own
 
