@@ -206,7 +206,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
       const past = at - arm.upper;
       c.set(l[0], l[1], l[2]).addScaledVector(past < 0 ? up : low, past);
       square(down, drop, a);
-      const early = bent * (1 - smooth(i, 0, 5));
+      const early = bent * (1 - smooth(i, 0, 4));
       if (early) down.applyQuaternion(turn.setFromAxisAngle(a, early * twist));
       // The front half stays in front of an arm held out, and at the inner side of one that hangs.
       b.crossVectors(a, down).multiplyScalar(-arm.sign);
