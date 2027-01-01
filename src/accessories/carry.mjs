@@ -781,9 +781,9 @@ const outside = (x, low, high) => (x < low ? low - x : x > high ? x - high : 0);
 function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, swing = 0, tuck = 0, roll = 0, worn = false, below = .022 }) {
   if (body.led) return body.led.matrix(settings => rest({ ...body, led: null }, settings), { joint, rise, angle, side, box: [w, h, d], ends, swing, tuck, roll, worn, below });
   // From a lean of the trunk of 35 degrees on a bag goes along with it, from 65 in full.
-  // One behind the hip already does so on a back that bows by 15 to 40, and slides to the middle of it from 25 to 60.
-  const bow = worn || angle < 90 ? 0 : -body.front.y, slid = MathUtils.smoothstep(bow, .42, .86);
-  const follows = worn ? 1 : Math.max(MathUtils.smoothstep(bow, .26, .64), MathUtils.smoothstep(-body.up.y, -.82, -.42));
+  // One behind the hip already does so on a back that bows by 6 to 27, and slides to the middle of it from 15 to 40.
+  const bow = worn || angle < 90 ? 0 : -body.front.y, slid = MathUtils.smoothstep(bow, .26, .64);
+  const follows = worn ? 1 : Math.max(MathUtils.smoothstep(bow, .1, .45), MathUtils.smoothstep(-body.up.y, -.82, -.42));
   angle += slid * (172 - angle);
   swing *= 1 - slid;
   const upright = new Quaternion().slerp(new Quaternion().setFromUnitVectors(body.up, Y), follows);
