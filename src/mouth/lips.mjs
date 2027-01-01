@@ -456,7 +456,10 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     const q = slot(side, (COLUMNS - 1) / 2, SEAM) + 1;
     return profile[q];
   });
-  return { seal: raised, bite, open, x: across, height, depth };
+  // What shows between the edges of the lips from the front, once they are in place.
+  const edge = (side, j, pick) => pick(...ROWS.map((row, k) => abs(row) < 5 ? profile[slot(side, j, k) + 2] + up[side][j] : pick()));
+  const opening = max(0, ...across.map((_, j) => edge(0, j, min) - edge(1, j, max)));
+  return { seal: raised, bite, open, opening, x: across, height, depth };
 }
 
 // Belongs to the lower lip.
