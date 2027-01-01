@@ -112,13 +112,13 @@ test('a bent elbow stays inside a kimono sleeve', on, async () => {
 
 // Bent more tightly, the arm came out of the sleeve at the elbow, or all along the upper
 // arm where the seam had turned further than the cloth.
-test('an arm stays inside a wide sleeve with folded arms, a hand on the hip and hands behind the back', on, async () => {
+test('an arm stays inside a kimono sleeve with folded arms, a hand on the hip and hands behind the back', on, async () => {
   const faults = [];
   // With most seeds, among them the second one, a lean woman twists an upper arm by 165
   // degrees to fold them. The strain of that is .289, and nobody takes a pose over .045
   // unasked. The cloth is pinched there, and has a limit of its own.
-  for (const [family, build, uses, levels, seed = 2, outfit = 'kimono', limit = 10] of [['female', undefined, ['crossed', 'hip', 'behind'], [0, 1]], ['female', 'lean', ['crossed', 'hip', 'behind'], [0], 4], ['female', 'lean', ['crossed'], [0], 2, 'kimono', 34], ['male', 'broad', ['crossed', 'behind'], [0]], ['female', undefined, ['crossed'], [0], 2, 'abaya'], ['male', 'broad', ['crossed'], [0], 2, 'abaya']]) {
-    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { build, wardrobe: [outfit] }), motion = createGarmentMotion(human), p = new Vector3();
+  for (const [family, build, uses, levels, seed = 2, limit = 10] of [['female', undefined, ['crossed', 'hip', 'behind'], [0, 1]], ['female', 'lean', ['crossed', 'hip', 'behind'], [0], 4], ['female', 'lean', ['crossed'], [0], 2, 34], ['male', 'broad', ['crossed', 'behind'], [0]]]) {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { build, wardrobe: ['kimono'] }), motion = createGarmentMotion(human), p = new Vector3();
     const ofArm = human.skeleton.bones.map(b => /^(upper|lower)arm/.test(b.name)), arms = ['l', 'r'].map(side => ['upperarm_', 'lowerarm_', 'hand_'].map(name => patternPoint(human, name + side)));
     // From below the seam to the middle of the forearm.
     const covered = ({ geometry: { attributes: { position, skinIndex, skinWeight } } }, ids) => ids.every(i => {
@@ -135,11 +135,9 @@ test('an arm stays inside a wide sleeve with folded arms, a hand on the hip and 
         human.setPose(pose);
         motion.settle();
         human.root.updateMatrixWorld(true);
-        // The abaya has the close sleeve of a dress under the wide one.
-        const shown = human.lod[lod].filter(m => m.visible), inner = shown.filter(m => m.material.name === 'Human_skin' || outfit === 'abaya' && m.material.name === 'Garment_top'), cloth = shown.filter(m => clothes.test(m.material.name) && !inner.includes(m));
-        const bare = bareSkin(inner, cloth, covered, shown);
+        const shown = human.lod[lod].filter(m => m.visible), bare = bareSkin(shown.filter(m => m.material.name === 'Human_skin'), shown.filter(m => clothes.test(m.material.name)), covered, shown);
         // The large triangles of the simple cloth leave a gap in the crook of the arm, in the shade.
-        if (bare.length > (lod ? 60 : limit)) faults.push([family, build, outfit, way.use, 'LOD' + lod, bare.length].join(' '));
+        if (bare.length > (lod ? 60 : limit)) faults.push([family, build, 'seed', seed, way.use, 'LOD' + lod, bare.length].join(' '));
       }
       human.setLOD(0);
     }

@@ -188,6 +188,8 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     const square = (out, way, a) => { out.copy(way).add(aside); return out.addScaledVector(a, -out.dot(a)).normalize(); };
     square(drop, gravity, low);
     const straight = up.dot(low), behind = smooth(up.dot(back), .1, .5), hangs = 1 - smooth(-low.dot(gravity), .3, .7), bent = smooth(-straight, -lerp(.65, .92, behind), -lerp(.5, .6, behind)) * hangs;
+    // It turns a sharper corner at the elbow under a forearm that is raised.
+    const around = lerp(.04, .06, hangs);
     // How much the cloth is held at the arm, from a slight bend on.
     const tight = max(bent, smooth(-straight, -.85, -.7) * hangs * (1 - behind));
     // Along a straight arm that hangs, the cloth slants down from it: it gives that way
@@ -199,7 +201,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     square(down, drop, up);
     const twist = Math.atan2(-c.dot(b.crossVectors(up, down)), -c.dot(down));
     for (let i = 0; i < columns; i++) {
-      const at = far[i * across + across / 2], bend = smooth(at, arm.upper - .06, arm.upper + .06);
+      const at = far[i * across + across / 2], bend = smooth(at, arm.upper - around, arm.upper + around);
       a.lerpVectors(up, low, bend).normalize();
       const past = at - arm.upper;
       c.set(l[0], l[1], l[2]).addScaledVector(past < 0 ? up : low, past);
