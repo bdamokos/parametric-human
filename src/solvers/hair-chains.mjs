@@ -38,6 +38,39 @@ const segmentGap = (p0, p1, q0, q1) => {
   return Math.hypot(...[0, 1, 2].map(k => p0[k] + (p1[k] - p0[k]) * s - q0[k] - (q1[k] - q0[k]) * t));
 };
 
+// The ground under the hair. The same spot is asked for hundreds of times while a
+// lock comes to rest, so heights are read once at the corners of a centimetre grid
+// and kept until `renew`.
+const CELL = .01, WIDE = 128;
+function readBed(ground) {
+  const source = readGround(ground);
+  if (!source) return null;
+  const known = new Float64Array(WIDE * WIDE), whose = new Float64Array(WIDE * WIDE).fill(NaN);
+  const corner = (i, j) => {
+    const at = (i & WIDE - 1) * WIDE + (j & WIDE - 1), name = i * 2 ** 26 + j;
+    if (whose[at] !== name) {
+      known[at] = source.height(i * CELL, j * CELL);
+      whose[at] = name;
+    }
+    return known[at];
+  };
+  const height = (x, z) => {
+    const i = Math.floor(x / CELL), j = Math.floor(z / CELL), u = x / CELL - i, v = z / CELL - j;
+    return (1 - u) * ((1 - v) * corner(i, j) + v * corner(i, j + 1)) + u * ((1 - v) * corner(i + 1, j) + v * corner(i + 1, j + 1));
+  };
+  return {
+    height,
+    // Which way is up there, over four centimetres.
+    up(x, z, out) {
+      const e = .02, a = (height(x - e, z) - height(x + e, z)) / (2 * e), b = (height(x, z - e) - height(x, z + e)) / (2 * e);
+      const length = Math.sqrt(a * a + 1 + b * b);
+      out[0] = a / length; out[1] = 1 / length; out[2] = b / length;
+      return out;
+    },
+    renew() { whose.fill(NaN); },
+  };
+}
+
 // Chains of particles that follow moving rest targets. Each chain is
 //   { points, mobility, stiffness, shape, bend, damping, radius, through, room }
 // with rest `points` as [x, y, z] in metres. `mobility` (0 to 1 per point,
@@ -87,7 +120,7 @@ export function createChainSolver(chains, {
     offsets.push(n);
     n += points.length;
   }
-  const h = substep, m = colliders.length, bed = readGround(ground);
+  const h = substep, m = colliders.length, bed = readBed(ground);
   const many = k => new Float64Array(k * n);
   const targets = many(3), turns = many(4), positions = many(3), rotations = many(4);
   const pos = many(3), prev = many(3), from = many(3), aim = many(3), load = many(3), tangent = many(3), was = many(4), unspread = many(4);
@@ -480,8 +513,10 @@ export function createChainSolver(chains, {
     let deepest = 0;
     for (let i = 0; i < n; i++) {
       const a = 3 * i;
-      if (!free[i] || pos[a + 1] > bed.height(pos[a], pos[a + 2]) + thick) continue;
-      const { height, normal: up } = bed.at(pos[a], pos[a + 2]), push = (height + thick - pos[a + 1]) * up[1];
+      if (!free[i]) continue;
+      const height = bed.height(pos[a], pos[a + 2]);
+      if (pos[a + 1] > height + thick) continue;
+      const up = bed.up(pos[a], pos[a + 2], normal), push = (height + thick - pos[a + 1]) * up[1];
       deepest = Math.max(deepest, push);
       for (let k = 0; k < 3; k++) prev[a + k] = pos[a + k] += up[k] * push;
     }
@@ -699,6 +734,7 @@ export function createChainSolver(chains, {
   let quiet = 0, settledScale = 0;
   function step(dt) {
     if (finite(dt) < 0) throw RangeError('Expected nonnegative seconds');
+    bed?.renew();
     const count = Math.min(maxSubsteps, Math.ceil(dt / h - 1e-6)), time = Math.min(dt, maxSubsteps * h);
     // A jump too fast to be motion is a cut. Carry the hair along as it
     // hangs, turned with the rest shape, instead of whipping it across.
@@ -873,6 +909,7 @@ export function createChainSolver(chains, {
   // The resting shape for the current pose, whatever came before.
   function settle(seconds = 1.5) {
     if (finite(seconds) < 0) throw RangeError('Expected nonnegative seconds');
+    bed?.renew();
     reset();
     owed.fill(0);
     owedHalfway.fill(0);
