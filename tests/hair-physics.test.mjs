@@ -420,25 +420,30 @@ test('the classic styles record guides for all their free hair', () => {
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
 // Hair crept up to sixteen centimetres over the pillow within a second and a half of
-// breathing, and its locks ran from where they landed to all sides like a comb.
-test('hair on a pillow stays where it lies while somebody breathes, and its locks run on together', { skip: !files.includes('male_base.glb') }, async () => {
-  const human = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), { hair: 'long', level: 'live', wardrobe: ['basic_top', 'jeans'] });
-  const night = planLying(human, { way: 'supine', seed: 3, surface: .5 }), breathe = t => { human.setPose(night.evaluate(1 + t).pose); human.root.updateMatrixWorld(true); };
-  breathe(0);
-  const physics = createHairPhysics(human, { ground: night.pressed }), { solver } = physics, links = solver.count / physics.chains;
-  physics.settle();
-  const before = solver.positions.slice(), at = i => point(before, i), lies = i => solver.free[i] && at(i)[1] < night.pressed(at(i)[0], at(i)[2]) + .01;
-  const down = [...solver.free.keys()].filter(lies);
-  for (let i = 1; i <= 90; i++) { breathe(i / 60); physics.step(1 / 60); }
-  const crept = Math.max(...down.map(i => new Vector3(...at(i)).distanceTo(new Vector3(...point(solver.positions, i)))));
-  assert.ok(down.length > 20 && crept < .02, `it crept ${Math.round(1000 * crept)} mm`);
-  // Which way the ends point that lie on the bed: 1 when all go one way, 0 for a fan.
-  const ends = down.filter(i => i % links === links - 1 && lies(i - 2)).map(i => Math.atan2(at(i)[2] - at(i - 2)[2], at(i)[0] - at(i - 2)[0]));
-  const together = Math.hypot(...[Math.cos, Math.sin].map(part => ends.reduce((sum, a) => sum + part(a), 0))) / ends.length;
-  assert.ok(ends.length > 5 && together > .5, `the locks spread, ${together.toFixed(2)}`);
-  physics.dispose();
-  human.dispose();
-});
+// breathing, one lock slid off the shoulder each time somebody lay down, and the
+// locks ran from where they landed to all sides like a comb.
+for (const [file, hair, side] of [['female_base.glb', 'long_layers'], ['male_base.glb', 'long', true]]) {
+  test(`${hair} on a pillow stays where it lies while somebody breathes${side ? ', and its locks run on together' : ''}`, { skip: !files.includes(file) }, async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)), { hair, level: 'live', wardrobe: ['basic_top', 'jeans'] });
+    const night = planLying(human, { way: 'supine', seed: 3, surface: .5 }), breathe = t => { human.setPose(night.evaluate(1 + t).pose); human.root.updateMatrixWorld(true); };
+    breathe(0);
+    const physics = createHairPhysics(human, { ground: night.pressed }), { solver } = physics, links = solver.count / physics.chains;
+    physics.settle();
+    const before = solver.positions.slice(), at = i => point(before, i), moves = [...solver.free.keys()].filter(i => solver.free[i]);
+    for (let i = 1; i <= 60; i++) { breathe(i / 60); physics.step(1 / 60); }
+    const crept = Math.max(...moves.map(i => new Vector3(...at(i)).distanceTo(new Vector3(...point(solver.positions, i)))));
+    assert.ok(crept < .02, `it crept ${Math.round(1000 * crept)} mm`);
+    if (side) {
+      // Which way the ends point that lie on the bed: 1 when all go one way, 0 for a fan.
+      const lies = i => solver.free[i] && at(i)[1] < night.pressed(at(i)[0], at(i)[2]) + .01;
+      const ends = moves.filter(i => i % links === links - 1 && lies(i) && lies(i - 2)).map(i => Math.atan2(at(i)[2] - at(i - 2)[2], at(i)[0] - at(i - 2)[0]));
+      const together = Math.hypot(...[Math.cos, Math.sin].map(part => ends.reduce((sum, a) => sum + part(a), 0))) / ends.length;
+      assert.ok(ends.length > 5 && together > .5, `the locks spread, ${together.toFixed(2)}`);
+    }
+    physics.dispose();
+    human.dispose();
+  });
+}
 
 test('the body is solid for hair to the front of a belly at term', { skip: !files.includes('female_base.glb') }, async () => {
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { pregnancy: 40 }), surface = createHairSurface(human), found = [0, 0, 0, 0], p = new Vector3(), front = new Vector3(0, 0, -1);

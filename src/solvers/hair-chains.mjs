@@ -540,7 +540,7 @@ export function createChainSolver(chains, {
     shape();
     lengths();
     const falling = calm && loose;
-    if (bed && !falling) gather(.0005);
+    if (bed && !falling && !quiet) gather(.0005);
     fit(4, falling);
     // Linen holds the hair that lies on it: a breath or a small turn of the head
     // does not set it crawling. What touches the body still gives way to it.
@@ -562,7 +562,7 @@ export function createChainSolver(chains, {
         const move = Math.sqrt(x * x + y * y + z * z) / s;
         // Limit the correction to the static friction available in this
         // substep. Larger movements such as a swinging tip keep sliding.
-        const drag = rate * Math.min(1, .042 * tuned / Math.max(1e-12, move));
+        const drag = rate * Math.min(1, (bed ? .07 : .042) * tuned / Math.max(1e-12, move));
         for (let j = a; j < a + 3; j++) {
           const velocity = pos[j] - prev[j];
           pos[j] += (start[j] - pos[j]) * drag;
@@ -736,7 +736,10 @@ export function createChainSolver(chains, {
       if (still && solver.scale === settledScale) return false;
       settledScale = 0;
     }
-    quiet = still ? quiet + time : 0;
+    // In bed a breath moves the body a little all the time. Hair rests all the
+    // same, or a lock would slip off the shoulder in every picture.
+    const near = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < .02 * time * solver.scale);
+    quiet = still || bed && !cut && !solver.air && near(capsules, now) && near(targets, from) ? quiet + time : 0;
     if (cut) now.set(capsules);
     was.set(turns);
     weigh();
@@ -868,6 +871,7 @@ export function createChainSolver(chains, {
     }
     prev.set(pos);
     if (seconds > 0 && surface) settledScale = solver.scale;
+    if (bed) quiet = 2.4;
     report();
   }
 
