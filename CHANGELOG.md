@@ -31,7 +31,7 @@ Changes to existing calls:
 - Exported adults have two more morph targets, `raised_l` and `raised_r`, for the skin round a raised arm. [Clips](docs/exports.md) set them, and `writeVRMA` does in a VRM.
 - Blender needs `node` on its `PATH` to [build an adult](docs/building.md). `--finer` chooses which parts of the face get more points.
 
-## 0.3.6 (unreleased)
+## 0.3.6 (1 January 2027)
 
 Everyday life:
 
@@ -40,6 +40,7 @@ Everyday life:
 - Crossed legs in a [supported lean](docs/solvers.md) stay clear of each other at a wall, a counter and a railing, in wide trousers and thick boots too.
 - The second palm lands on a pushed [door](docs/doors.md) without turning on the spot.
 - On a straight walk, a pulled [case](docs/luggage.md) stays clear of the heel in front of it.
+- A tall person lowers the hand from a pulled [door](docs/doors.md) straight down, without a swing up past the shoulder.
 - The wrist stays straight on the [lead](docs/activities.md) of a dog that pulls to the side or backwards.
 - Somebody on [one knee at a shoelace](docs/floor-postures.md) has both hands on the bow of the front shoe.
 - A deep [squat](docs/floor-postures.md) on raised heels has the weight over the balls of the feet, and the forearms rest on the knees instead of going through them.
