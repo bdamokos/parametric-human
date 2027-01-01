@@ -21,6 +21,7 @@ Clothes and accessories:
 - A long lab coat keeps its hem and its shoulder on somebody who leans on a counter with crossed ankles.
 - The front of a sewn [Oxford shirt](docs/wardrobe.md) folds into the lap bit by bit when somebody leans forward or draws up the knees, without a jump. Its inside no longer shows, and the buttons stay on the cloth.
 - Trousers and tops lie closer to the hips beside a pregnant belly.
+- Leggings and tights cover the knee that somebody kneels on.
 - In a [crowd](docs/crowd.md), an open coat shows its lining where one looks in past the front, instead of a gap.
 
 Skin, faces and bodies:
