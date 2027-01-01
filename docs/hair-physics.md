@@ -171,7 +171,7 @@ Write `targets` (three numbers per point), `turns` (four) and `capsules` (six pe
 
 A step takes 0.01 to 0.06 ms for short hair, braids and tails and 0.1 to 0.35 ms for long hair over a hood, a scarf or a pack, on one core of a laptop. The draw calls stay the same. Creating the motion measures the dressed figure once: 0.3 to 0.4 s in light clothes, up to 1.2 s with a pack or a scarf. `settle()` runs 1.5 seconds of motion at once, 20 to 60 ms.
 
-On a bed with a pillow, `settle()` goes on until loose hair lies still, 0.15 to 0.2 s in one go. Call it while the page loads or before the figure comes into view. A step takes 1.5 to 2.5 ms there.
+On a bed with a pillow, `settle()` goes on until loose hair lies still, 0.05 to 0.1 s in one go. Call it while the page loads or before the figure comes into view. A step takes about 1 ms there.
 
 ## Limits
 
