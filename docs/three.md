@@ -11,6 +11,7 @@ npm install three@^0.188.0 "$(npm pack -s ../parametric-human)"
 A dressed adult has about 35 shaders. Three.js asks the graphics driver for each one when it first draws with it, and the page stands still until it is compiled. `shadersAhead` asks for them while the figure is being put together, and the driver compiles them in the meantime. It also paints the creases of the hands and sends the textures before the first picture:
 
 ```js
+import { assembleHuman } from 'parametric-human';
 import { shadersAhead } from 'parametric-human/shaders-ahead';
 
 const human = assembleHuman(base, recipe, { plugins: [shadersAhead({ renderer, scene, camera })] });
