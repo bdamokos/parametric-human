@@ -111,7 +111,7 @@ function next() {
 // its own back meanwhile. So does a page that can't have them.
 let asked, made;
 export function faster(own) {
-  asked ??= import('./kernels.mjs').then(({ begin }) => begin(solvers => { made = solvers; })).catch(() => {});
+  asked ??= Promise.resolve().then(() => import('./kernels.mjs')).then(({ begin }) => begin(solvers => { made = solvers; })).catch(() => {});
   return made ?? own;
 }
 

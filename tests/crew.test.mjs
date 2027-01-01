@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assembleHuman } from 'parametric-human';
 import { prepareClothes } from 'parametric-human/solvers';
 import { motionStates } from '../src/shared/cloth.mjs';
@@ -26,6 +28,23 @@ const adds = crewOf(`() => ({ solve: ({ list, wrong }) => {
   if (wrong) throw new Error('A worker that fails');
   return Float64Array.from(list, v => v + 1);
 } })`);
+
+// A bundler can throw from import() at once rather than hand back a promise.
+// A page without the kernels keeps its own solvers and asks for them once.
+test('a page whose kernels cannot load keeps its own solvers and asks for them once', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'parametric-human-crew-')), file = join(folder, 'crew.mjs');
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const pose = pathToFileURL(fileURLToPath(new URL('../src/shared/pose-grid.mjs', import.meta.url))).href;
+  const source = await readFile(new URL('../src/shared/crew.mjs', import.meta.url), 'utf8');
+  await writeFile(file, 'let loaderAsks = 0;\nexport const asks = () => loaderAsks;\n' + source
+    .replace("'./pose-grid.mjs'", JSON.stringify(pose))
+    .replace("import('./kernels.mjs')", "(() => { loaderAsks++; throw new Error('no kernels'); })()"));
+  const { faster, asks } = await import(pathToFileURL(file).href), own = { cloth: true };
+  assert.equal(faster(own), own);
+  assert.equal(faster(own), own);
+  await new Promise(setImmediate);
+  assert.equal(asks(), 1);
+});
 
 test('workers hand each result to whoever sent the work', async () => {
   const jobs = Array.from({ length: 9 }, (_, i) => adds.send({ list: [i, 2 * i] }));
