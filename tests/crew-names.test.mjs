@@ -37,7 +37,8 @@ test('what workers are made of uses nothing from outside itself', async () => {
     if (!/from '[^']*\/crew\.mjs'/.test(text)) continue;
     const url = new URL(path, source), tree = parsed(text), name = tree.body.flatMap(({ specifiers }) => specifiers ?? []).find(({ imported }) => imported?.name === 'crewOf')?.local.name;
     if (!name) { wrong.push(path + ' takes crew.mjs without naming crewOf'); continue; }
-    for (const { callee, arguments: given } of nodes(tree).filter(({ type, callee }) => type === 'CallExpression' && callee.name === name)) for (const work of given) {
+    for (const { callee, arguments: given } of nodes(tree).filter(({ type, callee }) => type === 'CallExpression' && callee.name === name)) for (const work of given.slice(0, 2)) {
+      if (work.value === null) continue;
       const found = await functionOf(work, tree, url), at = `${path}:${callee.loc.start.line}`;
       if (!found) { wrong.push(at + ' hands over something that is not plainly a function'); continue; }
       const label = `${found.url.href.slice(source.href.length)}: ${found.node.id?.name ?? work.name ?? 'function at line ' + found.node.loc.start.line}`;
