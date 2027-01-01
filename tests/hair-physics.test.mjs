@@ -443,6 +443,12 @@ for (const [file, hair, side] of [['female_base.glb', 'curly_bob'], ['female_bas
       const straight = new Vector3(...at(from)).distanceTo(new Vector3(...at(end))) / length;
       assert.ok(straight > .4, `lock ${(end + 1) / links} lies in a bundle, ${straight.toFixed(2)}`);
     }
+    // And none bends back on itself: the widest turn from one segment to the next.
+    if (side) for (const i of moves) {
+      if (i % links === links - 1 || [i - 1, i, i + 1].some(k => at(k)[1] > night.pressed(at(k)[0], at(k)[2]) + .012)) continue;
+      const [p, q, r] = [i - 1, i, i + 1].map(k => new Vector3(at(k)[0], 0, at(k)[2])), turn = q.clone().sub(p).angleTo(r.sub(q)) * 180 / Math.PI;
+      assert.ok(turn < 90, `lock ${Math.floor(i / links) + 1} folds by ${Math.round(turn)} degrees`);
+    }
     if (side) {
       // Which way the ends point that lie on the bed: 1 when all go one way, 0 for a fan.
       const lies = i => solver.free[i] && at(i)[1] < night.pressed(at(i)[0], at(i)[2]) + .01;

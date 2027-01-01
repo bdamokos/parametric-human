@@ -305,7 +305,7 @@ export function createChainSolver(chains, {
       widest[c] = Math.max(-.02 * solver.scale, Math.min(widest[c], most));
     }
   }
-  let loose = false;
+  let loose = false, settling = false;
   function slip(i, wi, push, cx, cy, cz, holds) {
     const a = 3 * i, [x, y, z] = normal, grip = loose ? 1 : 1 - friction;
     pos[a] += x * push * wi; pos[a + 1] += y * push * wi; pos[a + 2] += z * push * wi;
@@ -505,6 +505,31 @@ export function createChainSolver(chains, {
     }
   }
 
+  // A lock that lies resists a sharp fold: from one segment to the next it turns by
+  // sixty degrees at most, and over four it does not close into a ring.
+  const spans = [];
+  if (bed) for (const [reach, open] of [[1, .866], [2, .7]]) chains.forEach(({ points }, c) => {
+    for (let j = reach; j + reach < points.length; j++) {
+      const i = offsets[c] + j;
+      let length = 0;
+      for (let k = i - reach + 1; k <= i + reach; k++) length += rest[k];
+      spans.push([3 * (i - reach), 3 * i, 3 * (i + reach), open * length]);
+    }
+  });
+  function unfold() {
+    const s = solver.scale;
+    for (const [a, i, b, least] of spans) {
+      if (!lies(i, .012) || !lies(b, .012)) continue;
+      const x = pos[b] - pos[a], z = pos[b + 2] - pos[a + 2], d = Math.hypot(x, z) || 1e-9;
+      if (d >= least * s) continue;
+      const push = .3 * (least * s - d) / d, first = free[a / 3] ? .5 : 0;
+      for (const at of [pos, prev]) {
+        at[a] -= first * push * x; at[a + 2] -= first * push * z;
+        at[b] += (1 - first) * push * x; at[b + 2] += (1 - first) * push * z;
+      }
+    }
+  }
+
   // The points against the ground. Under the body they give way to it. What
   // lies there has no swing left, so a lock drops where it lands and does not
   // slide on into a fan.
@@ -615,6 +640,7 @@ export function createChainSolver(chains, {
     for (let k = 0; k < rounds; k++) {
       lengths(true);
       if (bed && falling) gather();
+      if (bed && settling) unfold();
       const push = Math.max(bed ? land() : 0, collide());
       const over = surface ? lay(false) : 0;
       const between = surface && k % 2 ? lay(true) : 0;
@@ -924,6 +950,7 @@ export function createChainSolver(chains, {
     reachAll = false;
     // First without friction, down to where it lies safely. A lock left on the
     // edge of a pack would slip off at the next shrug.
+    settling = true;
     for (let k = steps; k > 0; k--) {
       loose = k > .3 * steps;
       if (k % 8 === 0 || k === steps) nearby(h * 8);
@@ -931,6 +958,7 @@ export function createChainSolver(chains, {
       advance(1, true);
     }
     prev.set(pos);
+    settling = false;
     // In bed, on until it lies still as a breathing body keeps it. Otherwise a lock
     // would still creep out from under the neck afterwards.
     if (bed) {
