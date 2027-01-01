@@ -3,6 +3,7 @@
 // its skin and clothes by part of the body. Metres, world axes.
 import { Bone, Matrix4, Object3D, Skeleton, Vector3, Vector4 } from 'three';
 import { handModel } from '../shared/hand-model.mjs';
+import { leadingJoint } from '../shared/leading-joint.mjs';
 import { unposed } from '../shared/own-geometry.mjs';
 
 const OWNERS = [
@@ -17,11 +18,6 @@ export function partOf(name) {
 }
 // Measure the finest worn surface even when the figure displays a coarser one.
 const touching = mesh => mesh.isSkinnedMesh && mesh.bindMode === 'attached' && /^(Human_skin$|Garment_)/.test(mesh.material.name ?? '');
-const leading = (skinIndex, skinWeight, i) => {
-  let most = 0;
-  for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k;
-  return skinIndex.getComponent(i, most);
-};
 const key = (p, cell) => Math.floor(p.x / cell) + ',' + Math.floor(p.y / cell) + ',' + Math.floor(p.z / cell);
 
 // Every point of the worn surface of the posed figure: visit(part, x, y, z). The same
@@ -30,7 +26,7 @@ const owners = new WeakMap();
 function ownersOf({ geometry: { attributes: { skinIndex, skinWeight } }, skeleton }) {
   let own = owners.get(skinIndex);
   if (!own) {
-    const parts = skeleton.bones.map(b => partOf(b.name)), { count } = skinIndex;
+    const parts = skeleton.bones.map(b => partOf(b.name)), leading = leadingJoint(skeleton.bones), { count } = skinIndex;
     own = { part: new Array(count), joints: new Uint16Array(4 * count), weights: new Float64Array(4 * count) };
     for (let i = 0; i < count; i++) {
       own.part[i] = parts[leading(skinIndex, skinWeight, i)];
@@ -80,7 +76,7 @@ function samples(human) {
   const all = [], covered = new Set(), directions = [], lines = {}, out = new Vector3();
   for (let i = 0; i < 48; i++) { const y = 1 - (2 * i + 1) / 48, r = Math.sqrt(1 - y * y), a = 2.399963 * i; directions.push(new Vector3(r * Math.cos(a), y, r * Math.sin(a))); }
   for (const mesh of human.lod[0].filter(touching).sort((a, b) => (a.material.name === 'Human_skin') - (b.material.name === 'Human_skin'))) {
-    const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, parts = mesh.skeleton.bones.map(b => partOf(b.name)), skin = mesh.material.name === 'Human_skin';
+    const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, parts = mesh.skeleton.bones.map(b => partOf(b.name)), leading = leadingJoint(mesh.skeleton.bones), skin = mesh.material.name === 'Human_skin';
     for (let i = 0; i < position.count; i++) {
       const bone = leading(skinIndex, skinWeight, i), part = parts[bone];
       if (!part) continue;

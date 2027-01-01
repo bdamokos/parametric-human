@@ -5,7 +5,7 @@ import { Quaternion, Vector3 } from 'three';
 import { rigFigure, writeVRM } from 'parametric-human/export/formats';
 import { bakePerson } from '../src/crowd/index.mjs';
 import { assembleHuman } from '../src/index.mjs';
-import { clothTurn, forearmTwists } from '../src/shared/helpers.mjs';
+import { clothTurn, forearmTwists, halfWrist } from '../src/shared/helpers.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const DEG = Math.PI / 180, world = bone => bone.getWorldQuaternion(new Quaternion());
@@ -111,6 +111,29 @@ test('a program that turns the hand of an avatar turns the skin of its forearm a
       const wanted = new Quaternion().setFromAxisAngle(along, [0, .43, .86][k] * 80 * DEG);
       assert.ok(found.angleTo(wanted) < .02, `${name} is ${found.angleTo(wanted) / DEG} degrees off`);
     });
+  }
+  human.dispose();
+});
+
+// Catches skin at the wrist that turns half-way with the palm in a program that plays the avatar, and wrings there.
+test('a program that turns and bends the hand of an avatar takes the joint in its wrist along', async () => {
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' }), bytes = await writeVRM(rigFigure(human), { meta: { name: 'Ada', authors: ['Studio'] } });
+  const { nodes } = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true))));
+  const q = ({ rotation = [0, 0, 0, 1] }) => new Quaternion(...rotation), at = name => nodes.findIndex(node => node.name === name), above = i => nodes.findIndex(({ children }) => children?.includes(i));
+  for (const side of ['l', 'r']) for (const [turn, bend] of [[80, 0], [-80, 0], [0, 60], [80, 40], [-60, -50]]) {
+    const i = at('hand_half_' + side), hand = nodes[at('hand_' + side)], holder = nodes[above(i)], still = q(hand), along = new Vector3(...hand.translation).normalize(), across = new Vector3(0, 0, 1).cross(along).normalize();
+    assert.equal(above(above(i)), above(at('hand_' + side)), 'it hangs on the forearm');
+    const turned = new Quaternion().setFromAxisAngle(across, bend * DEG).multiply(new Quaternion().setFromAxisAngle(along, turn * DEG)).multiply(still), delta = still.clone().invert().multiply(turned);
+    // Both constraints as their specification puts them.
+    const rest = q(holder), { roll } = holder.extensions.VRMC_node_constraint.constraint, { rotation } = nodes[i].extensions.VRMC_node_constraint.constraint, axis = new Vector3(0, 1, 0);
+    assert.deepEqual([roll.source, roll.rollAxis, rotation.source], [at('hand_' + side), 'Y', at('hand_' + side)]);
+    const local = rest.clone().invert().multiply(still).multiply(delta).multiply(still.clone().invert()).multiply(rest);
+    const rolled = rest.clone().slerp(rest.clone().multiply(new Quaternion().setFromUnitVectors(axis, axis.clone().applyQuaternion(local)).invert()).multiply(local), roll.weight);
+    const found = rolled.multiply(q(nodes[i]).slerp(q(nodes[i]).multiply(delta), rotation.weight)).multiply(q(nodes[i]).invert());
+    const half = { quaternion: new Quaternion(), position: new Vector3() };
+    halfWrist(half, { quaternion: turned, position: new Vector3(...hand.translation) }, still);
+    const off = found.angleTo(half.quaternion.multiply(still.clone().invert())) / DEG;
+    assert.ok(off < (turn && bend ? 10 : 3), `turned ${turn} and bent ${bend}, hand_half_${side} is ${off.toFixed(1)} degrees off`);
   }
   human.dispose();
 });

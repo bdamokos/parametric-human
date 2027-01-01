@@ -3,6 +3,7 @@
 // ankle lie. +Z is forward, +Y up. Across, plus is the side that leans on a hand.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { drapes, motionPanels, wornLevels } from '../shared/cloth.mjs';
+import { leadingJoint } from '../shared/leading-joint.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
 import { unposed } from '../shared/own-geometry.mjs';
 import { X, Y, Z, rotation, face, rigFor, setWorld } from './locomotion-rig.mjs';
@@ -20,12 +21,11 @@ const ASIDE = Math.sin(10 * Math.PI / 180);
 // What of the body can touch the floor, by the joint that leads a point.
 const PARTS = { seat: /^(pelvis|spine_01|thigh(_half)?_[lr])$/, leg: /^(thigh|calf|calf_half)_/, foot: /^(foot|ball)_/, hand: /^(hand|thumb|index|middle|ring|pinky)_/ };
 const leads = new WeakMap();
-function leading({ geometry: { attributes: { skinIndex, skinWeight } } }) {
-  if (!leads.has(skinIndex)) leads.set(skinIndex, Uint16Array.from({ length: skinIndex.count }, (_, i) => {
-    let most = 0;
-    for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k;
-    return skinIndex.getComponent(i, most);
-  }));
+function leading({ skeleton, geometry: { attributes: { skinIndex, skinWeight } } }) {
+  if (!leads.has(skinIndex)) {
+    const joint = leadingJoint(skeleton.bones);
+    leads.set(skinIndex, Uint16Array.from({ length: skinIndex.count }, (_, i) => joint(skinIndex, skinWeight, i)));
+  }
   return leads.get(skinIndex);
 }
 

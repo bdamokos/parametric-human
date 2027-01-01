@@ -4,7 +4,9 @@
 // (blender/shoulder/raised.mjs). Here it follows the arm, and clothes follow the skin.
 import { Float32BufferAttribute, MathUtils, Quaternion, Vector3 } from 'three';
 import { attachTargets, plain, turnedNormals } from '../geometry.mjs';
-import { fittedPositions, triangleGrid } from '../garment.mjs';
+import { fittedPositions, guests, triangleGrid } from '../garment.mjs';
+import { guestGeometry } from './guest-geometry.mjs';
+import { finish } from './pose-grid.mjs';
 import { shoulderGirdle } from './shoulder-girdle.mjs';
 
 const { smoothstep } = MathUtils, { floor, hypot, min, max } = Math;
@@ -13,14 +15,40 @@ export const RAISED = { l: 'raised_l', r: 'raised_r' };
 /** Share of the target for an upper arm whose direction against the chest has this height: 0 up to level, 1 straight up. */
 export const raisedShare = up => smoothstep(up, -.05, 1.02);
 
-/** Drive the targets of a figure whose base has them. Null for any other. */
-export function raiseArms({ skeleton }, meshes) {
-  const all = meshes.filter(({ morphTargetDictionary: names }) => names?.[RAISED.l] !== undefined);
+const follows = ({ morphTargetDictionary: names }) => names?.[RAISED.l] !== undefined;
+
+/** Drive the targets of a figure whose base has them, and of what `later` finds on it since. Null for any other. */
+export function raiseArms({ skeleton }, meshes, later = () => []) {
+  const all = meshes.filter(follows);
   if (!all.length) return null;
   return shoulderGirdle(skeleton).fitShaft((side, _, up) => {
     const share = raisedShare(up);
-    for (const { morphTargetDictionary: names, morphTargetInfluences: now } of all) now[names[RAISED[side]]] = share;
+    for (const { morphTargetDictionary: names, morphTargetInfluences: now } of [...all, ...later(share)]) now[names[RAISED[side]]] = share;
   });
+}
+
+/** Garments that a page binds to the finished figure follow the skin of their level too, from the first raised arm on. */
+export function raisedGuests(figure, skins) {
+  const fitted = new WeakMap();
+  function fit(mesh, skin) {
+    guestGeometry(mesh);
+    // The arms may be up already. The targets belong to the resting pose.
+    const { morphTargetDictionary: names, morphTargetInfluences: now } = skin, held = now.slice();
+    for (const name of Object.values(RAISED)) now[names[name]] = 0;
+    finish(raiseClothes(skin, [mesh]));
+    held.forEach((share, m) => { now[m] = share; });
+    fitted.set(mesh, mesh.geometry);
+  }
+  return share => {
+    const found = new Set();
+    figure.lod.forEach((meshes, level) => {
+      for (const mesh of meshes) if (guests.has(mesh) && mesh.skeleton === figure.skeleton && !found.has(mesh)) {
+        if (share && fitted.get(mesh) !== mesh.geometry) fit(mesh, skins[level]);
+        if (fitted.has(mesh) && follows(mesh)) found.add(mesh);
+      }
+    });
+    return found;
+  };
 }
 
 // Close cloth moves as the very skin under it does, and stays on the same side of it

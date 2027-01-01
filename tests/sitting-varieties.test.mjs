@@ -102,7 +102,8 @@ for (const [label, sex, recipe] of [['a woman', 'female', {}], ['a man', 'male',
     assert.ok(knees > -.018 && knees < .012, `knee over knee: the thighs are ${mm(knees)} apart`);
     show(human, planSitting(human, { seed: 1, legs: 'ankle_over_knee', cross: 'right' }).pose);
     const ankle = between(human, 'l', (p, bone) => /^(calf|foot)/.test(bone), cloth);
-    assert.ok(ankle > -.018 && ankle < .012, `ankle over knee: the shin is ${mm(ankle)} above the thigh`);
+    // Soft thighs give way a little more.
+    assert.ok(ankle > (recipe.build === 'soft' ? -.020 : -.018) && ankle < .012, `ankle over knee: the shin is ${mm(ankle)} above the thigh`);
   });
 }
 

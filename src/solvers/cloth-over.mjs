@@ -114,7 +114,7 @@ function* making(human, options = {}) {
     if (typeof motion.sample !== 'function') throw new TypeError('Expected motion.sample as a function of seconds');
     if (!['seated', 'standing'].includes(motion.ends ?? 'seated')) throw new RangeError("Expected motion.ends as 'seated' or 'standing'");
   }
-  const { layers } = motionStates.get(human), worn = drapes.get(skeleton), up = motion?.ends === 'standing';
+  const state = motionStates.get(human), { layers } = state, worn = drapes.get(skeleton), up = motion?.ends === 'standing';
   let way;
   layers.netted = true;
   try {
@@ -148,15 +148,17 @@ function* making(human, options = {}) {
       if (disposed || human.disposed) throw new Error('Cloth on a chair is disposed');
       const t = clamp(finite(seconds, 'seconds'), 0, duration);
       cloth.undo();
-      // Until the next pose.
+      // Until the next pose, which takes the nets off. Without nets the clothes fold as ever.
       layers.netted = netted;
-      const frame = dressed(() => way.pose(t));
-      human.root.updateMatrixWorld(true);
-      worn.lay();
-      worn.sleeves();
-      if (cloth.nets.length) cloth.lay(up ? t / duration : 1 - t / duration);
-      human.root.updateMatrixWorld(true);
-      return { time: t, seated: way.sat === undefined ? undefined : t >= way.sat, ...motion && { frame } };
+      try {
+        const frame = dressed(() => way.pose(t));
+        human.root.updateMatrixWorld(true);
+        worn.lay();
+        worn.sleeves();
+        if (cloth.nets.length) cloth.lay(up ? t / duration : 1 - t / duration);
+        human.root.updateMatrixWorld(true);
+        return { time: t, seated: way.sat === undefined ? undefined : t >= way.sat, ...motion && { frame } };
+      } finally { if (state.floor !== cloth) layers.netted = false; }
     }
     return { duration, sat: way.sat, seat: { x, z, wide, deep, height, thick, yaw }, sample, pose: () => sample(up ? 0 : duration),
       dispose() {
@@ -167,11 +169,24 @@ function* making(human, options = {}) {
   } finally { layers.netted = false; }
 }
 
+// The same for as long as there is a figure.
+function* lasting(human, options) {
+  const work = making(human, options);
+  try {
+    for (;;) {
+      if (human?.disposed) throw new Error('This figure was disposed');
+      const step = work.next();
+      if (step.done) return step.value;
+      yield step.value;
+    }
+  } finally { work.return(); }
+}
+
 export { chairSolids } from '../shared/solids.mjs';
 
 // The cloth of a figure that sits, for a seated `pose` or a whole `motion`. It takes some
 // seconds.
-export const createClothOver = (human, options) => finish(making(human, options));
+export const createClothOver = (human, options) => finish(lasting(human, options));
 
 // The same with the cloth in a worker, so that a page keeps drawing.
-export const prepareClothOver = (human, { signal, budget, wait, ...options } = {}) => inTurn(making(human, options), { signal, budget, wait });
+export const prepareClothOver = (human, { signal, budget, wait, ...options } = {}) => inTurn(lasting(human, options), { signal, budget, wait });

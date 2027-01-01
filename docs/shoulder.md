@@ -82,7 +82,7 @@ Fingertip above the top of the head with a vertical arm, and thumb tip in front 
 
 The weights come from a simulation. A lattice of soft tissue fills half of the trunk and the upper arm. The ribs, collarbone, blade and humerus move inside it, and it settles so that every cell keeps its volume and as much of its shape as it can. Muscle takes up its own slack, and the arm presses against the trunk instead of passing through. [The fit](../blender/shoulder/) then finds the four joints and weights per vertex that come closest over 38 poses of six builds on both bases. A last step pushes apart whatever still folds through itself in 516 test poses. In a closed armpit an ordinary crease remains, and skin crosses in it when the shoulder is lifted over a hanging arm. One set of weights serves every figure.
 
-The result is ordinary skinning. Clothes, bag straps, LOD1, baked crowds and exported files take the shoulder over with the joints.
+The result is ordinary skinning. Clothes, LOD1, baked crowds and exported files take the shoulder over with the joints. Bag straps follow the joints alone, and sink up to 6 mm into the shoulder of an arm that is raised by 150°.
 
 To repeat it after a change to the body or the joints, with NumPy and SciPy installed:
 
