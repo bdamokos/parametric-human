@@ -153,10 +153,9 @@ test('nobody bends the arms unasked where the clothes do not follow', on, async 
     return ways.filter(Boolean).map(way => way.use);
   };
   // As many as there are, so that it does not depend on the draw.
-  for (const [family, outfit, never] of [['female', 'abaya', /hip/], ['female', 'cape', /crossed|hip/], ['male', 'kimono', /hip/], ['female', 'kimono', /crossed/]]) {
+  for (const [family, outfit, never] of [['female', 'abaya', /hip/], ['female', 'cape', /crossed|hip/], ['male', 'kimono', /hip/], ['female', 'kimono']]) {
     const uses = await planned(family, outfits[outfit], 6);
-    assert.ok(uses.length && !uses.some(use => never.test(use)), `${family} ${outfit}: ${uses}`);
-    if (family === 'female' && outfit === 'kimono') assert.ok(uses.includes('hip'), `${family} ${outfit}: ${uses}`);
+    assert.ok(never ? uses.length && !uses.some(use => never.test(use)) : uses.includes('hip'), `${family} ${outfit}: ${uses}`);
   }
   assert.deepEqual(await planned('female', ['abaya'], ['crossed', 'hip']), ['crossed', 'hip']);
 });

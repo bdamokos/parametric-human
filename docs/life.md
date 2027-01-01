@@ -51,7 +51,7 @@ On level ground a long wait brings a small step every minute or two. The weight 
 
 | Use | Hands | Picked |
 | --- | --- | --- |
-| `crossed` | The forearms fold over the lower ribs. One hand holds the other upper arm and the other goes under the arm, or both go under | Often, but only by name in a woman’s kimono or under a wheelchair cape |
+| `crossed` | The forearms fold over the lower ribs. One hand holds the other upper arm and the other goes under the arm, or both go under | Often, but only by name under a wheelchair cape |
 | `clasp` | One hand on the back of the other, in front of the lap | Without a crossbody bag |
 | `wrist` | One hand round the other wrist, in front of the lap | As `clasp` |
 | `behind` | The same behind the back | Only by name. The wide sleeves of a kimono or an abaya crumple at the upper arm |
