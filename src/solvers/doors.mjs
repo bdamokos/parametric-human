@@ -897,7 +897,7 @@ function planWith(human, { through, wish, close, speed, seed, walker, lever, doo
       // The body walks on faster than the hand comes after it. The arm follows before it is quite straight.
       if (s < 0 && left > 0) {
         const joint = at(shoulderBone), line = position.clone().sub(joint), far = line.length(), over = .03 * Math.log1p(Math.exp((far - .97 * length) / .03));
-        position.addScaledVector(line, -ease(left / .12) * over / far);
+        position.addScaledVector(line, -ease(left / .05) * over / far);
       }
       const reaches = s < 0 && (door.width < .9 || type === 'lever' || more >= 14);
       const shoulder = reaches ? { protract: (type === 'lever' ? 13 : 8) * weight * ease((position.distanceTo(at(shoulderBone)) / length - .83) / .17) } : undefined;
