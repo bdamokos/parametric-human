@@ -4,7 +4,7 @@
 
 Everyday life:
 
-- A forearm that has turned as far as it goes waits there, and the elbow gives way, while the hand turns on. At a pulled [door](docs/doors.md) the arm of a tall man used to spin back by 28 degrees in a frame.
+- A forearm that has turned as far as it goes waits there while the hand turns on, where the elbow can give way calmly. Before, it spun back through its whole range. A man of 1.87 m whom a pulled [door](docs/doors.md) with a lever refused can now open it.
 
 ## 0.4.0 (1 January 2027)
 
