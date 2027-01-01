@@ -148,8 +148,9 @@ export function* vest({ figure, form, work, options, own }) {
         const [u, v] = cut.locate(x, y, z);
         return [i ? turn(u) : middle, v];
       });
-      // Both edges as functions of the share up from the hem.
-      const vee = line[0][1], knee = .52;
+      // Both edges as functions of the share up from the hem. The neckline starts on a row of
+      // the panel. Between two rows the halves of the back would not meet below it.
+      const vee = line[0][1], knee = 23 / nv;
       const read = (list, t) => { const x = clamp(t, 0, 1) * (list.length - 1), i = min(list.length - 2, Math.floor(x)); return [0, 1].map(k => lerp(list[i][k], list[i + 1][k], x - i)); };
       const inner = t => (t < knee ? [middle, lerp(hem(middle), vee, t / knee)] : read(line, (t - knee) / (1 - knee)));
       const outer = t => (t < knee ? [side + (under[0] - side) * smooth(t, .2, knee), lerp(hem(side), under[1], t / knee)] : read(edgeArm, (t - knee) / (1 - knee)));
