@@ -370,7 +370,7 @@ function* drape(net, tubes, bent, frames, [raise, flex, , one], scene, begin) {
   return solver.press();
 }
 
-export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false, round = false, skirt, trousers }, beneath, over) {
+export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () => false, give = 1, stiff = .3, pad = 0, tuck = false, round = false, single = 1, skirt, trousers }, beneath, over) {
   const { vector: field, earth, magnitude, microgravity } = resolveGravity(figure.gravity);
   const tilted = field.x !== 0 || field.z !== 0;
   const headings = [0, 60, 120, 180, 240, 300];
@@ -415,7 +415,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
       const r = Math.floor(j / cols), c = j % cols;
       return [at(r - 1, c), at(r + 1, c), parted(at(r, c - 1)) ? j : at(r, c - 1), parted(j) ? j : at(r, c + 1)];
     }));
-    return { ring, pattern, free, carriers, slide, lead, wefts, cols, close: .7 * 2.4 / cols, links: weave({ cols, rows, pattern, free, parted, give, stiff }), wide: round && weave({ cols, rows, pattern, free, parted, give: give * round, stiff }) };
+    return { ring, pattern, free, carriers, slide, lead, wefts, cols, close: .7 * 2.4 / cols, links: weave({ cols, rows, pattern, free, parted, give, stiff }), wide: single !== 1 && weave({ cols, rows, pattern, free, parted, give: give * single, stiff }) };
   }
   const cloth = clothOf({ cols, rows, pattern, free, parted }), half = { cols: cols / 2, rows: rows / 2 };
   yield;
