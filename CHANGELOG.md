@@ -18,6 +18,8 @@ Clothes:
 - The same cloth falls [over anything made of boxes, rods and discs](docs/sitting.md#cloth-over-other-things): the back of a chair, a round stool, the edge of a desk (`solids`, `chairSolids`, `deskSolids`).
 - Skirts and long coats go [over a bicycle](docs/activities.md#skirts-and-long-coats-on-a-bicycle) with their rider, while somebody pushes it, gets on, rides and gets off: over the saddle and on both sides of the top tube (`bikeMotion`, `parametric-human/solvers/bike-cloth`).
 - [Postures on the floor](docs/floor-postures.md#clothes) can be planned between frames, in steps of less than half a second and with the cloth in a worker (`prepareFloorPosture`, `prepareFloorToStand`, `prepareStandToFloor`).
+- With an ankle on the other knee, the back of a coat hangs over a tunic and does not roll up, and loose trousers stay beneath the tunic. They no longer show below the hem of a blazer on older people who sit.
+- The untucked `oxford_shirt` hangs on the hips over leggings, where its sides caught on the hands, and covers the drawstring of shorts and joggers.
 
 Changes to existing calls:
 
