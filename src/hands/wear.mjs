@@ -6,7 +6,7 @@ import { fittedPositions } from '../garment.mjs';
 import { finite } from '../math.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { createRandom, mixSeed } from '../shared/random.mjs';
-import { DIGITS, handModel } from '../shared/hand-model.mjs';
+import { DIGITS, handModel, palmShare } from '../shared/hand-model.mjs';
 import { skinFields } from '../skin/fields.mjs';
 import { skinSurface } from '../skin/layers.mjs';
 import { frameAt } from '../skin/places.mjs';
@@ -148,7 +148,7 @@ function plan(skeleton, side, worn, seed) {
 function* shapeHand(mesh, hand, points, ways) {
   const { geometry: { attributes: { skinIndex, skinWeight } }, skeleton, bindMatrix } = mesh, { handLines, changed } = skinFields(mesh), { model, unit, digits, side } = hand;
   const toHand = model.toHand.clone().multiply(bindMatrix), back = new Matrix4().copy(toHand).invert(), p = new Vector3(), q = new Vector3(), move = new Vector3(), radius = new Vector3();
-  const digitOf = skeleton.bones.map(({ name }) => name.endsWith('_' + side) ? DIGITS.findIndex(digit => name.startsWith(digit + '_')) : -1), palmOf = skeleton.bones.map(({ name }) => name === 'hand_' + side);
+  const digitOf = skeleton.bones.map(({ name }) => name.endsWith('_' + side) ? DIGITS.findIndex(digit => name.startsWith(digit + '_')) : -1), palmOf = skeleton.bones.map(({ name }) => palmShare(name, side));
   const count = points.length / 3;
   for (let i = 0; i < count; i++) {
     if (i % 16384 === 16383) yield;
@@ -157,7 +157,7 @@ function* shapeHand(mesh, hand, points, ways) {
     for (let k = 0; k < 4; k++) {
       const bone = skinIndex.getComponent(i, k), weight = skinWeight.getComponent(i, k);
       if (digitOf[bone] >= 0) held[digitOf[bone]] += weight;
-      else if (palmOf[bone]) palm += weight;
+      else palm += palmOf[bone] * weight;
     }
     if (palm + held[0] + held[1] + held[2] + held[3] + held[4] < .02) continue;
     p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit);

@@ -64,12 +64,12 @@ export function* applyAgedHands({ bones, meshes }, meta, identity, amounts, own)
   if (!(amounts?.hands > .001) || !identity[AGED]) return;
   const at = jointPlaces(bones, meta, identity), sides = Object.fromEntries(['l', 'r'].map(side => [side, sideOf(at, side)]));
   yield* addShape(meshes, meta, identity, AGED, ({ geometry, skeleton }) => {
-    const { normal, skinIndex, skinWeight } = geometry.attributes, sideOfBone = skeleton.bones.map(({ name }) => /^(hand|(thumb|index|middle|ring|pinky)_\w+)_[lr]$/.test(name) ? name.at(-1) : null);
+    const { normal, skinIndex, skinWeight } = geometry.attributes, sideOfBone = skeleton.bones.map(({ name }) => /^(hand(_half)?|(thumb|index|middle|ring|pinky)_\w+)_[lr]$/.test(name) ? name.at(-1) : null), much = skeleton.bones.map(({ name }) => name.startsWith('hand_half_') ? .5 : 1);
     return (i, x, y, z, move) => {
       const shares = { l: 0, r: 0 };
       for (let k = 0; k < skinIndex.itemSize; k++) {
-        const side = sideOfBone[skinIndex.getComponent(i, k)];
-        if (side) shares[side] += skinWeight.getComponent(i, k);
+        const bone = skinIndex.getComponent(i, k), side = sideOfBone[bone];
+        if (side) shares[side] += much[bone] * skinWeight.getComponent(i, k);
       }
       const side = shares.l > shares.r ? 'l' : 'r';
       if (shares[side] < .02) return;

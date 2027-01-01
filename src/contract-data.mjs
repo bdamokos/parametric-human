@@ -259,6 +259,12 @@ export default {
         "turn": 0.86,
         "at": 0.92
       },
+      "hand_half_l": {
+        "parent": "lowerarm_l",
+        "follows": "hand_l",
+        "share": 0.5,
+        "bend": 0.12
+      },
       "upperarm_half_r": {
         "parent": "scapula_r",
         "follows": "upperarm_r",
@@ -307,6 +313,12 @@ export default {
         "follows": "lowerarm_r",
         "turn": 0.86,
         "at": 0.92
+      },
+      "hand_half_r": {
+        "parent": "lowerarm_r",
+        "follows": "hand_r",
+        "share": 0.5,
+        "bend": 0.12
       },
       "index_01_half_l": {
         "parent": "hand_l",
@@ -472,7 +484,7 @@ export default {
         "parent": "tongue_03"
       }
     },
-    "count": 112,
+    "count": 114,
     "maxInfluences": 4
   },
   "pose": {

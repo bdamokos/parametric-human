@@ -206,7 +206,8 @@ const hook = .4;
 // round the edge from the middle joint on.
 function drapeFingers(skeleton, side, surface, rail, correct, length, tip, front) {
   const angles = (rail ? [17, 3, 1, 3, 6] : [37, 18, 8, 11, 16]).map(v => v * DEG - (rail ? tip : 0));
-  const lowest = -.18 - tip, top = DIGITS.map((_, i) => i ? 1.05 : 1.26), rests = DIGITS.map(() => Infinity), tips = DIGITS.map(() => 0);
+  // A thumb that reaches over a dip in the clothes stays lower: its root gives way to a fold there.
+  const lowest = DIGITS.map((_, i) => (rail || i ? -.18 : .1) - tip), top = DIGITS.map((_, i) => i ? 1.05 : 1.26), rests = DIGITS.map(() => Infinity), tips = DIGITS.map(() => 0);
   const keys = DIGITS.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0])), dir = sign(side), fan = rail ? railFan : lapFan;
   // Closing a finger also moves the skin around its knuckle, so every pose seats the palm again.
   let palmGap, curl = null;
@@ -230,7 +231,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip, front
     if (k) point();
     const turns = DIGITS.map((_, i) => {
       const from = angles[i];
-      angles[i] = clamp(from + gapTo(keys[i][0]) / (.05 * length), lowest, top[i]);
+      angles[i] = clamp(from + gapTo(keys[i][0]) / (.05 * length), lowest[i], top[i]);
       return Math.abs(angles[i] - from);
     });
     if (Math.max(...turns) < 1e-4) break;
@@ -239,7 +240,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip, front
   // Then the outer joints close on, between bounds. A bound that stays twice in a
   // row counts half, so that both close in.
   // A thumb past the round of the thigh stays out there. It does not hook on to it.
-  const ends = DIGITS.map((_, i) => [lowest, i ? top[i] : Math.min(top[i], rests[i] + hook)]), gaps = DIGITS.map(() => [0, 0]), last = [];
+  const ends = DIGITS.map((_, i) => [lowest[i], i ? top[i] : Math.min(top[i], rests[i] + hook)]), gaps = DIGITS.map(() => [0, 0]), last = [];
   for (let k = 0, done; k < 9 && !done; k++) {
     point();
     done = true;

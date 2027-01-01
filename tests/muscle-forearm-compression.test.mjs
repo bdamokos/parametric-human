@@ -274,10 +274,9 @@ for (const family of ['male', 'female']) {
       tissue.apply({ forearmTwist: true });
       const after = surfaceOf(human, body);
       const label = `${family} ${JSON.stringify(wrist)}`;
-      // The joints of the forearm take a turn by themselves, a far bend needs the tissue.
-      if (wrist.flex) assert.ok(before.light > 25 && before.fold > 19.5, `${label}: the joints alone should show the fault`);
+      // The joints of forearm and wrist take a turn and a far bend by themselves.
       // 17.4 on the male base, and no edge shows in a picture.
-      else if (!wrist.abduct) assert.ok(before.light < 18, `${label}: the joints alone leave the light ${before.light.toFixed(1)} degrees off`);
+      if (!wrist.abduct) assert.ok(before.light < 18, `${label}: the joints alone leave the light ${before.light.toFixed(1)} degrees off`);
       assert.ok(after.light < 16, `${label}: light ${after.light.toFixed(1)} degrees off the surface`);
       // 19.3: the hand of the female base turned to -85 folds by 19.1, and no edge shows in a picture. The joints alone fold by 34 there.
       assert.ok(after.fold < 19.3, `${label}: faces fold by ${after.fold.toFixed(1)} degrees`);

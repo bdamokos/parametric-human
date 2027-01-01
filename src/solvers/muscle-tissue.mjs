@@ -12,6 +12,7 @@ import {
   baseGeometry, faces, knownFigure, mountGeometry, releaseShared, shareGeometry, unmountGeometry,
 } from '../shared/own-geometry.mjs';
 import { isAdult } from '../shared/grown.mjs';
+import { WRIST_BEND, WRIST_OUT } from '../shared/helpers.mjs';
 import { upload } from '../shared/upload.mjs';
 import { compressSoftTissue, sampleSoftTissue } from './soft-tissue.mjs';
 import { unposed } from '../shared/own-geometry.mjs';
@@ -99,11 +100,8 @@ export function forearmTwistProfile(t, angle = 0) {
   return { share, twist: angle * share };
 }
 
-// The skin takes up the bend of the wrist over this share of the forearm's length on
-// each side of the joint. Its middle line is a curve that leaves along the forearm and
-// arrives along the hand, so neither side folds to an edge.
-const WRIST_BEND = 0.1;
-
+// Over `WRIST_BEND` on each side of the joint the middle line of the wrist is a curve that
+// leaves along the forearm and arrives along the hand, so neither side folds to an edge.
 // How far the skin at station `t` has turned with the hand, in radians. `shift` receives
 // how far that turn about the wrist still leaves it from the curve.
 function bendWrist(t, { bend, forearmAxis, handAxis, length }, shift) {
@@ -555,7 +553,7 @@ function buildAnatomy(skeleton) {
   const boneCount = skeleton.bones.length;
   const boneRole = {
     forearmSide: new Int8Array(boneCount).fill(-1), // 0 = l, 1 = r
-    forearmKind: new Uint8Array(boneCount), // 1=lower, 2=hand/digit, 3=half/fold, 4=twist01, 5=twist02, 6=fold, 7=twist00
+    forearmKind: new Uint8Array(boneCount), // 1=lower, 2=hand/digit, 3=half/fold, 4=twist01, 5=twist02, 6=fold, 7=twist00, 8=half of the hand
     upperArmSide: new Int8Array(boneCount).fill(-1),
     shoulderSide: new Int8Array(boneCount).fill(-1),
     neck: new Uint8Array(boneCount),
@@ -573,6 +571,9 @@ function buildAnatomy(skeleton) {
     } else if (/^(?:hand|(?:thumb|index|middle|ring|pinky)_.*)_[lr]$/.test(name)) {
       boneRole.forearmSide[i] = s;
       boneRole.forearmKind[i] = 2;
+    } else if (/^hand_half_[lr]$/.test(name)) {
+      boneRole.forearmSide[i] = s;
+      boneRole.forearmKind[i] = 8;
     } else if (/^lowerarm_half_[lr]$/.test(name)) {
       boneRole.forearmSide[i] = s;
       boneRole.forearmKind[i] = 3;
@@ -1224,7 +1225,9 @@ export function createMuscleTissue(figure, options = {}) {
           const { total, elbow, elbowPos, wristPos, forearmAxis, handAxis, bend, bendAxis, helperTwists } = info;
           const s = sideIdx === 0 ? 'l' : 'r';
           // The turn that each kind of joint carries now, by `forearmKind`.
-          const carried = [0, elbow, total, ...['half', 'twist_01', 'twist_02', 'fold', 'twist_00'].map(tag => helperTwists[`lowerarm_${tag}_${s}`] ?? 0)];
+          const carried = [0, elbow, total, ...['half', 'twist_01', 'twist_02', 'fold', 'twist_00'].map(tag => helperTwists[`lowerarm_${tag}_${s}`] ?? 0), total];
+          // Where the joint between them stands, from the wrist, and which way it looks.
+          const halfway = handAxis.clone().sub(forearmAxis).multiplyScalar(WRIST_OUT * info.length), midAxis = forearmAxis.clone().add(handAxis).normalize();
 
           const rebuilt = smoothstep(turnOf(info), 0, 0.1);
           for (const { i, t, mask } of verts) {
@@ -1249,13 +1252,14 @@ export function createMuscleTissue(figure, options = {}) {
               nBone.copy(vRestN).transformDirection(worldMats[b]);
               fBone.copy(vRestF).transformDirection(worldMats[b]);
               if (boneRole.forearmSide[b] === sideIdx) {
-                const kind = boneRole.forearmKind[b], ofHand = kind === 2;
-                const angle = targetTwist - carried[kind], axis = ofHand ? handAxis : forearmAxis;
-                rotateAroundAxis(qBone, ofHand ? wristPos : elbowPos, axis, angle);
+                const kind = boneRole.forearmKind[b], ofHand = kind === 2, ofHalf = kind === 8;
+                const angle = targetTwist - carried[kind], axis = ofHand ? handAxis : ofHalf ? midAxis : forearmAxis;
+                if (ofHalf) qBone.sub(halfway);
+                rotateAroundAxis(qBone, ofHand || ofHalf ? wristPos : elbowPos, axis, angle);
                 nBone.applyAxisAngle(axis, angle);
                 fBone.applyAxisAngle(axis, angle);
                 inArm += w;
-                const swing = ofHand ? bent - bend : bent;
+                const swing = ofHand ? bent - bend : ofHalf ? bent - bend / 2 : bent;
                 rotateAroundAxis(qBone, wristPos, bendAxis, swing);
                 nBone.applyAxisAngle(bendAxis, swing);
                 fBone.applyAxisAngle(bendAxis, swing);

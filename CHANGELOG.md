@@ -11,6 +11,8 @@ Bodies and faces:
 - Nostrils lead up into the nose on both sides of a thin septum, and a septum ring goes through it.
 - [Bare knees](docs/body-fat.md#deep-knee-bends) of adults fold like flesh in a deep bend and a squat: the kneecap stands out, and calf and thigh keep their volume where they press on each other. Shorts lift with them, and garments of your own and exported clips go along. Knees and elbows have a finer skin from the level `live` up, with round outlines.
 - The skin of the forearm turns with the palm in adults, teenagers, children and babies, and sleeves turn with it.
+- The wrist of an adult stays round when the hand bends, on a cup or a handrail.
+- The skin of the forearm turns with the palm in adults, teenagers, children and babies, and sleeves turn with it. Heels, toes and knees bend without a notch.
 
 Clothes:
 
@@ -22,7 +24,7 @@ Clothes:
 Changes to existing calls:
 
 - Bases have format 4. Those of 0.3 are refused with a message that says what to do: [build them again](docs/moving-to-0.4.md), and pack them again if you pack. Recipes and poses stay as they are.
-- Adults have [six more joints](docs/moving-to-0.4.md#six-more-joints), which carry the skin of the forearm. The socket at the wrist hangs on `lowerarm_twist_02`.
+- Adults have [eight more joints](docs/moving-to-0.4.md#eight-more-joints), which carry the skin of the forearm and the wrist. They follow `lowerarm` and `hand` by themselves, so poses, clips and retargeting need no change. The socket at the wrist hangs on `lowerarm_twist_02`.
 - `distributeForearmTwist` is gone, since the joints of the forearm turn by themselves.
 - New bases have 746 more points on the face of an adult and 376 round the mouth of a child or baby. The file of an adult is 1 MB larger, that of a child 0.4 MB.
 - A bare adult has about 203,000 triangles at `live` and 305,000 from `preview` up, 7,000 to 8,000 more than in 0.3.5. `crowd` stays as it was.

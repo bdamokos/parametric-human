@@ -178,8 +178,10 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
         path = Path(folder)/variant['file']
         export.write(path, [ctx.armature, *ctx.objects], ASSET['userDataKey'], meta, export.Turns(body.name, mesh.coordinates(body.data.vertices).astype(float), lips.flat(chart), turns))
         clothes.add(path, ASSET)
-        # The shapes that a pose drives are worked out on the finished figure, by the runtime.
-        subprocess.run(['node', str(HERE/'shoulder/raised.mjs'), str(path)], check=True)
+        # The joints of the wrists come first: the runtime reads only figures that have every joint.
+        # It then works out the shapes that a pose drives, on the finished figure.
+        for script in ('limbs/wrist.mjs', 'shoulder/raised.mjs'):
+            subprocess.run(['node', str(HERE/script), str(path)], check=True)
         path.replace(out/path.name)
     print('Built', variant['file'], (out/variant['file']).stat().st_size//1024, 'KiB,',
           ', '.join(f'{o.name} {mesh.triangles(o)} triangles' for o in ctx.objects), flush=True)
