@@ -4,7 +4,7 @@
 
 Skin, faces and bodies:
 
-- Putting a dressed adult together takes about a sixth less time (measured in Node) and gives the same figure. The pictures of skin, eyes, hair, nails and cloth are made when they are first drawn or read.
+- Putting a dressed adult together takes about a sixth less time in Node and in Chrome, and gives the same figure. The pictures of skin, eyes, hair, nails and cloth are made when they are first drawn or read, so the first drawing takes longer. From loading the page to the first picture Chrome needs about 5% less time.
 
 ## 0.4.0 (1 January 2027)
 
