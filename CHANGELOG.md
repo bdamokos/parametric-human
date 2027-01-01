@@ -12,6 +12,7 @@ Everyday life:
 Skin, faces and bodies:
 
 - Somebody who sits with [`createMuscleTissue`](docs/muscle-tissue.md) and `seat` touches the seat. Before, a gap of 3 to 6 mm stayed under them.
+- With [hair physics](docs/hair-physics.md), hair over the forehead keeps its roots in a walk. It slid up and down by up to 3 cm with every step.
 
 Speed:
 
@@ -19,6 +20,10 @@ Speed:
 - Cloth [falls over a chair](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) in a worker while the figure is still being posed, so the way down to the seat is ready sooner.
 - [`prepareHabit`](docs/habits.md) plans a habit between the frames of a page, which goes on meanwhile.
 - Lying poses are planned three times as fast, and getting into and out of bed more than twice as fast.
+
+Changes to existing calls:
+
+- Exported adults have two more morph targets, `raised_l` and `raised_r`, for the skin round a raised arm. `rigFigure` returns them also with `expressions: false`. [Clips](docs/exports.md) set them, and `writeVRMA` does in a VRM.
 
 ## 0.4.0 (1 January 2027)
 
@@ -48,7 +53,7 @@ Changes to existing calls:
 - New bases have 746 more points on the face of an adult and 376 round the mouth of a child or baby. The file of an adult is 1 MB larger, that of a child 0.4 MB.
 - A bare adult has about 203,000 triangles at `live` and 305,000 from `preview` up, 7,000 to 8,000 more than in 0.3.5. `crowd` stays as it was.
 - A page that loads everything by default has 15 KB more code with gzip than in 0.3.6, the core 1.8 KB.
-- Exported adults have two more morph targets, `raised_l` and `raised_r`, for the skin round a raised arm. `rigFigure` returns them also with `expressions: false`. [Clips](docs/exports.md) set them, and `writeVRMA` does in a VRM.
+- Exported adults have two more morph targets, `raised_l` and `raised_r`, for the skin round a raised arm. [Clips](docs/exports.md) set them, and `writeVRMA` does in a VRM.
 - Blender needs `node` on its `PATH` to [build an adult](docs/building.md). `--finer` chooses which parts of the face get more points.
 
 ## 0.3.6 (1 January 2027)

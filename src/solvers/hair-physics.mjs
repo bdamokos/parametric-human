@@ -298,6 +298,41 @@ const holding = ({ centre, radii, cover }) => {
   };
 };
 
+// How far a point lies above the skin of the head, both given from the centre of the round shape of
+// `radii` that the hair is built on. A forehead stands up to two centimetres out of that shape, and
+// hair that lies on it must not count as hair that stands off. The map runs outwards from the crown.
+const recent = new WeakMap();
+function skinUnder(figure, centre, radii) {
+  const size = 40, skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  let map = recent.get(skin);
+  const p = new Vector3(), out = d => Math.hypot(d.x / radii.x, d.y / radii.y, d.z / radii.z) || 1;
+  const cell = d => {
+    const r = Math.acos(clamp(d.y / (d.length() || 1), -1, 1)) / (2 * Math.PI) / (Math.hypot(d.x, d.z) || 1);
+    return [(r * d.x + .5) * (size - 1), (r * d.z + .5) * (size - 1)];
+  };
+  if (!map) {
+    const { count } = skin.geometry.attributes.position, found = new Float32Array(size * size);
+    for (let i = 0; i < count; i++) {
+      const far = out(unposed(skin, i, p).sub(centre));
+      if (far > 1.6) continue;
+      const [x, z] = cell(p).map(Math.round), k = x + size * z;
+      found[k] = Math.max(found[k], far);
+    }
+    // A cell between the vertices takes the skin beside it.
+    map = found.map((_, k) => {
+      let most = 0;
+      for (let z = -1; z <= 1; z++) for (let x = -1; x <= 1; x++) most = Math.max(most, found[clamp(k % size + x, 0, size - 1) + size * clamp(Math.floor(k / size) + z, 0, size - 1)]);
+      return Math.max(1, most);
+    });
+    recent.set(skin, map);
+  }
+  return d => {
+    const [x, z] = cell(d), i = Math.min(size - 2, Math.floor(x)), j = Math.min(size - 2, Math.floor(z)), k = i + size * j, a = x - i, b = z - j, length = d.length();
+    const reach = (1 - b) * ((1 - a) * map[k] + a * map[k + 1]) + b * ((1 - a) * map[k + size] + a * map[k + size + 1]);
+    return length - length * reach / out(d);
+  };
+}
+
 // Hair physics for an assembled figure. The hair on the head sways, and the
 // free lengths hang from guide chains, on both levels of detail, until
 // dispose() hands them back to the figure's skeleton. Call step(dt) after
@@ -328,7 +363,7 @@ export function createHairPhysics(figure, {
     const { centre, radii } = mesh.userData.groom, { geometry } = mesh, { position } = geometry.attributes, move = new Float32Array(3 * position.count), { hairCore } = geometry.attributes;
     if (mesh.isSkinnedMesh) place.copy(mesh.bindMatrix);
     else place.multiplyMatrices(bindHead, mesh.matrixWorld);
-    const freedom = chains?.freedom.get(mesh), sag = surface.dressed && sagOf(geometry);
+    const overSkin = skinUnder(figure, centre, radii), freedom = chains?.freedom.get(mesh), sag = surface.dressed && sagOf(geometry);
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i).applyMatrix4(place);
       move[3 * i] = press(surface.clearance(p.x, p.y, p.z), surface);
@@ -343,8 +378,8 @@ export function createHairPhysics(figure, {
       const hat = held?.(p) ?? 0;
       if (hat > .5) move[3 * i] = -1;
       p.sub(centre);
-      const length = p.length(), high = length - length / (Math.hypot(p.x / radii.x, p.y / radii.y, p.z / radii.z) || 1);
-      move[3 * i + 1] = clamp((high - .002) / .04, 0, 1) ** .8 * (1 - (freedom?.[i] ?? 0)) * (1 - hat) * (1 + .22 * Math.sin(61 * p.x + 3) * Math.sin(47 * p.z + 71 * p.y));
+      const high = overSkin(p);
+      move[3 * i + 1] = clamp((high - .004) / .05, 0, 1) ** 1.2 * (1 - (freedom?.[i] ?? 0)) * (1 - hat) * (1 + .22 * Math.sin(61 * p.x + 3) * Math.sin(47 * p.z + 71 * p.y));
     }
     geometry.setAttribute('hairMove', new Float32BufferAttribute(move, 3));
     detach.push(motion.attach(mesh), () => geometry.deleteAttribute('hairMove'));
