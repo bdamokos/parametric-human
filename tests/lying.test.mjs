@@ -159,10 +159,9 @@ for (const [sex, recipe] of Object.entries(builds)) test(sex + ' lies on the bed
       const { yaw } = options.root, left = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
       const span = body.at('foot_l').sub(body.at('foot_r')).dot(left);
       assert.ok(span > .13 && span < .28, `the ankles lie ${(1000 * span).toFixed(1)} mm apart`);
-      for (const [s, sign] of [['l', 1], ['r', -1]]) {
-        const toe = body.at('ball_' + s).sub(body.at('foot_' + s));
-        assert.ok(sign * toe.dot(left) > .01, `the ${s} foot falls outward`);
-      }
+      const outward = [['l', 1], ['r', -1]].map(([s, sign]) => 1000 * sign * body.at('ball_' + s).sub(body.at('foot_' + s)).dot(left));
+      const turns = ['l', 'r'].map(s => plan.pose.joints['hip_' + s].twist.toFixed(1));
+      assert.ok(Math.min(...outward) > 10, `both feet fall outward: toes ${outward.map(v => v.toFixed(1)).join(' and ')} mm, hips turned ${turns.join(' and ')} degrees, ankles ${(1000 * span).toFixed(0)} mm apart`);
     }
     // Trunk and legs may press the mattress in by its softness, a head its pillow by a good third.
     for (const part of carried[way]) {
