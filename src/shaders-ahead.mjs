@@ -32,7 +32,8 @@ export function shadersAhead({ renderer, scene, camera, target = null }) {
       // it knows then that there is a shadow, and of no lamp.
       const asked = new Map(), stands = [], map = new WebGLRenderTarget(1, 1), dark = new Scene(), { skin } = asset.materials;
       dark.add(Object.assign(new Light(), { castShadow: true }));
-      // Three.js asks the context something when it makes a map. Once the driver has shaders to do, the answer takes as long as they do.
+      // Three.js asks the context something when it makes a map or sends a picture. Once the driver has shaders to do, the answer takes as long as they do.
+      renderer.capabilities.getMaxAnisotropy();
       const drawn = renderer.getRenderTarget();
       renderer.setRenderTarget(map);
       renderer.setRenderTarget(drawn);
