@@ -157,7 +157,7 @@ test('a skirt under a coat lies on the seat, is the same in any order and hangs 
 // Work that stops between two short steps left the clothes off the net, or the figure in a pose
 // that the next one started from.
 test('a figure whose cloth was given up on the way takes the next pose as ever', async () => {
-  const dressed = () => assembleHuman(syntheticHuman(), { wardrobe: ['pleated_skirt'] }), pose = { joints: { hip_l: { raise: 80 }, hip_r: { raise: 80 }, knee_l: { bend: 80 }, knee_r: { bend: 80 } } };
+  const dressed = () => assembleHuman(syntheticHuman(), { wardrobe: ['pleated_skirt'] }), pose = { joints: { hip_l: { raise: 80 }, hip_r: { raise: 80 }, knee_l: { flex: 80 }, knee_r: { flex: 80 } } };
   const show = human => { human.setPose({ ...pose, surfaceY: 0 }); human.root.updateMatrixWorld(true); return [...human.lod[0].filter(mesh => mesh.isSkinnedMesh).map(placed), ...human.skeleton.bones.map(bone => bone.matrixWorld.elements)]; };
   const fresh = dressed(), own = show(fresh);
   let steps = 0;
