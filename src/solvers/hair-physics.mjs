@@ -674,7 +674,7 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
   // hair beside its chain would stand up.
   const bed = readGround(ground), squash = new Matrix4();
   function flatten(place) {
-    const { height, normal } = bed.at(p.x, p.z), flat = .75 * (1 - ramp(p.y - height, .02 * size.x, .06 * size.x));
+    const { height, normal } = bed.at(p.x, p.z), flat = .9 * (1 - ramp(p.y - height, .02 * size.x, .06 * size.x));
     if (!flat) return;
     const [x, y, z] = normal;
     squash.set(1 - flat * x * x, -flat * x * y, -flat * x * z, 0, -flat * x * y, 1 - flat * y * y, -flat * y * z, 0, -flat * x * z, -flat * y * z, 1 - flat * z * z, 0, 0, 0, 0, 1);

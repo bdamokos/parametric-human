@@ -109,7 +109,7 @@ export function createChainSolver(chains, {
   // How much closer to the surface each point started than it may come, and the
   // point halfway to the one before. They ease out to their room over a fraction
   // of a second instead of jumping there.
-  const owed = many(1), owedHalfway = many(1), thick = many(1);
+  const owed = many(1), owedHalfway = many(1);
 
   chains.forEach(({ points, mobility, stiffness = 1, shape = 0, bend = .3, damping = 3, radius = 0, through, room: rooms }, c) => {
     let moving = 0;
@@ -151,7 +151,6 @@ export function createChainSolver(chains, {
         // The margin never exceeds the rest clearance, so a collider cannot
         // push the styled shape around.
         const size = finite(radius[j] ?? radius);
-        thick[i] = Math.min(.015, size);
         if (surface) {
           room[i] = finite(rooms?.[j] ?? sheet);
           // A chain that bends round the body cuts the corner between two points.
@@ -449,17 +448,18 @@ export function createChainSolver(chains, {
     return deepest;
   }
 
-  // The points against the ground. Under the body they give way to it.
+  // The points against the ground. Under the body they give way to it. What
+  // lies there has no swing left, so a lock drops where it lands and does not
+  // slide on into a fan.
   function land() {
-    const s = solver.scale;
+    const thick = .006 * solver.scale;
     let deepest = 0;
     for (let i = 0; i < n; i++) {
       const a = 3 * i;
-      if (!free[i] || pos[a + 1] > bed.height(pos[a], pos[a + 2]) + thick[i] * s) continue;
-      const { height, normal: up } = bed.at(pos[a], pos[a + 2]), push = (height + thick[i] * s - pos[a + 1]) * up[1];
-      for (let k = 0; k < 3; k++) normal[k] = up[k];
+      if (!free[i] || pos[a + 1] > bed.height(pos[a], pos[a + 2]) + thick) continue;
+      const { height, normal: up } = bed.at(pos[a], pos[a + 2]), push = (height + thick - pos[a + 1]) * up[1];
       deepest = Math.max(deepest, push);
-      slip(i, 1, push, 0, 0, 0, true);
+      for (let k = 0; k < 3; k++) prev[a + k] = pos[a + k] += up[k] * push;
     }
     return deepest;
   }
