@@ -857,6 +857,8 @@ export function pocketCloth(figure, pocket, cut) {
       for (let k = 0; k < 3; k++) h += mix[3 * n + k] * height[span[3 * n + k]];
       // Coarser trims cut the corner of a bulge, but not along the mouth.
       h += own ? hidden ? -.0012 : 0 : h > 0 ? .06 * h * smoothstep(abs(line.near(s, y).d), .003, .012) : -.005 * min(1, -h / .003);
+      // The finer piece spans the pleats that a strap dips into.
+      if (!own) h += pocket.trims ?? 0;
       if (flap) h -= .016;
       if (sunk) h = -.02;
       chart.out(s, v).multiplyScalar(h).toArray(rise, 3 * n);

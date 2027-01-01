@@ -8,7 +8,7 @@ import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { walking } from 'parametric-human/export/formats';
 import { createAid, moveAid } from 'parametric-human/props/aids';
-import { evaluatePropel, planPropel, planSitting, planStanding } from 'parametric-human/solvers';
+import { createIdleLife, evaluatePropel, planPropel, planSitting, planStanding } from 'parametric-human/solvers';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { registerHeadwraps } from 'parametric-human/accessories/headwear';
 import { registerWorld, world } from 'parametric-human/wardrobe/world';
@@ -159,6 +159,23 @@ test('a sporran keeps its shape on a lap and lies on the kilt', on, async () => 
     ray.set(at.clone().addScaledVector(out, .1), out.clone().negate());
     assert.equal(ray.intersectObjects([pouch, apron], false)[0]?.object, pouch, 'the pouch lies on the outside');
   }
+  motion.dispose();
+  human.dispose();
+});
+
+// The finer cloth round a thumb took the leather and the chain for cloth and cut holes in them.
+test('the straps and the chain stay whole with the thumbs in the waistband', on, async () => {
+  const human = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), { wardrobe: ['basic_top', 'kilt'] }), motion = createGarmentMotion(human);
+  const { geometry } = human.lod[0].find(m => m.material.name === 'Garment_bottom'), whole = geometry.index.array.slice(), corners = ({ array }, k) => array.slice(k, k + 3).join();
+  const standing = planStanding(human, { seed: 2, uses: ['hooked'] }), way = standing.ways[1];
+  human.setPose(createIdleLife({ seed: 2, standing: { ...standing, first: 1, ways: [way, way] }, restlessness: 0 }).sample(0, { pose: { surfaceY: 0 } }).pose);
+  motion.settle();
+  const drawn = new Set(), { index, userData } = geometry;
+  for (let k = 0; k < index.count; k += 3) drawn.add(corners(index, k));
+  let cloth = 0, trims = 0;
+  for (let k = 0; k < whole.length; k += 3) if (!drawn.has(corners({ array: whole }, k))) k < userData.sheet ? cloth++ : trims++;
+  assert.ok(cloth, 'the thumbs are in the waistband');
+  assert.equal(trims, 0, 'triangles of the trims are missing');
   motion.dispose();
   human.dispose();
 });
