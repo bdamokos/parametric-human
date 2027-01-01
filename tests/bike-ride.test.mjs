@@ -76,6 +76,17 @@ test('a ride can start on one foot, on either side, and end on it', () => {
   }
 });
 
+// Fails when a wrist reaches its limit at a stop and turns the fist off its grip.
+test('both fists stay straight on their grips before, at and after a stop', () => {
+  for (const side of sides) {
+    const plan = planBikeRide({ skeleton: stand.skeleton, duration: 11, stops: [{ time: 4, seconds: 2.5, side }] });
+    for (let t = 1; t < 9; t += .1) {
+      const { hands, orientation, steer } = evaluateBikeRide(stand.skeleton, plan, t), bar = v(1, 0, 0).applyQuaternion(orientation.clone().multiply(new Quaternion().setFromAxisAngle(plan.joints.axis, -steer)));
+      for (const hand of sides) { const askew = v(1, 0, 0).applyQuaternion(hands[hand].orientation).angleTo(bar) / degree; assert.ok(askew < 1, `the ${hand} fist is ${askew.toFixed(1)}° askew on its grip at ${t.toFixed(1)} s`); }
+    }
+  }
+});
+
 for (const family of ['female', 'male']) {
   const rider = async (t, recipe) => { const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { wardrobe: ['hoodie', 'chinos', 'runner'], accessories: ['backpack'], ...recipe }); t.after(() => human.dispose()); return human; };
   // Fails when a fist slides along the bar, a shoe leaves its pedal or floats over it,
