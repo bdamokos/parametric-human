@@ -99,6 +99,31 @@ test('a seat, a pose or a movement that makes no sense is refused', () => {
   human.dispose();
 });
 
+// A skirt stayed in its cut for good, up to 30 cm off the legs, once a sample had laid no net.
+test('a sample that lays no net leaves the next pose its folds', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['a_line_skirt'] }), seated = { joints: { hip_l: { raise: 80 }, hip_r: { raise: 80 }, knee_l: { flex: 80 }, knee_r: { flex: 80 } } };
+  const sit = () => { human.setPose(seated); human.root.updateMatrixWorld(true); return shape(human); }, own = sit();
+  const same = why => sit().forEach((now, k) => assert.ok(now.every((v, i) => v === own[k][i]), why));
+  let fail = false;
+  const cloth = createClothOver(human, { seat: SEAT, motion: { duration: .2, sample() { if (fail) throw new Error('lost'); human.setPose(seated); } } });
+  human.setLevel('crowd');
+  cloth.pose();
+  human.setLevel('live');
+  same('after a level without nets');
+  fail = true;
+  assert.throws(() => cloth.pose(), /lost/);
+  same('after a movement that failed');
+  cloth.dispose();
+  human.dispose();
+});
+
+test('a figure that is disposed, before or while its cloth is prepared, is refused', async () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['pleated_skirt'] });
+  let turns = 0;
+  await assert.rejects(prepareClothOver(human, { seat: SEAT, wait: async () => { if (++turns === 3) human.dispose(); } }), /This figure was disposed/);
+  assert.throws(() => createClothOver(human, { seat: SEAT }), /This figure was disposed/);
+});
+
 test('a skirt under a coat lies on the seat, is the same in any order and hangs as before afterwards', { skip }, async () => {
   const human = assembleHuman(await loadHuman(join(bases, 'female_base.glb')), { wardrobe: ['basic_top', 'pleated_skirt', 'peacoat', 'chelsea_boot'] });
   human.setPose({ surfaceY: 0 });
