@@ -116,7 +116,8 @@ export function bump(figure, { ease, fall, over, around = 0, fitted = false }) {
     // Move a stitch out to the support. `lift` is its height above its own layer.
     clear(p, lift = 0, share = 1) {
       const dz = p.z - middle, r = hypot(p.x, dz), a = atan2(p.x, dz);
-      const ahead = max(around, smoothstep(cos(a), -.35, .15));
+      // So near to the axis lies the inside of a leg, which no belly reaches.
+      const ahead = max(around, smoothstep(cos(a), -.35, .15)) * smoothstep(r, .05, .09);
       if (!ahead || r < 1e-6 || p.y >= top) return p;
       const front = fitted ? smoothstep(cos(a), .1, .6) : 1, hold = lerp(radius(raw, a, p.y) - fall * max(0, low - p.y), support(a, p.y), front) - .010 * (1 - front) ** 5, out = ease => {
         const over = (r - lift - hold - ease * share * front) / .004;

@@ -269,6 +269,17 @@ for (const build of ['lean', 'soft']) test(`trousers follow the hips and the leg
   late.forEach((cm, n) => assert.ok(cm < without[n] + .9, `the trousers stand ${cm.toFixed(1)} cm off the skin ${heights[n]} cm over the hip joint, ${without[n].toFixed(1)} cm without a belly`));
 });
 
+// The room for the belly pushed the inside of the legs forward, which left a ledge there that showed with the feet apart.
+test('a belly leaves the cloth between the legs of jeans as it was cut', { skip: !folder && 'Set HUMAN_BASES' }, async () => {
+  const figure = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { pregnancy: 38, wardrobe: ['basic_top', 'jeans'] });
+  const hip = figure.bones.thigh_l.getWorldPosition(new Vector3()), { position } = figure.lod[0].find(mesh => mesh.material.name === 'Garment_bottom').geometry.attributes, seam = [];
+  for (let i = 0; i < position.count; i++) if (abs(position.getX(i)) < .008 && abs(hip.y - position.getY(i) - .177) < .010) seam.push(position.getZ(i) - hip.z);
+  seam.sort((a, b) => a - b);
+  const gap = max(...seam.slice(1).map((z, i) => z > -.02 && z < .1 ? z - seam[i] : 0));
+  figure.dispose();
+  assert.ok(seam.length > 9 && gap < .03, `the stitches between the legs leave out ${(1000 * gap).toFixed(0)} mm`);
+});
+
 test('each kind of garment knows its own ways to be worn', () => {
   const base = syntheticHuman(), wear = (id, maternity, pregnancy = 0) => assembleHuman(base, { ...light, pregnancy, wardrobe: [{ id, maternity }] }).dispose();
   for (const [id, good, bad] of [['jeans', 'under_bump', 'open'], ['trousers', 'over_bump', 'ruched'], ['pencil_skirt', 'over_bump', 'empire'], ['basic_top', 'ruched', 'over_bump'],
