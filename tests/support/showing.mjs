@@ -59,3 +59,12 @@ export function bare(clothes, body, parts, from = views) {
   }
   return count * step * step * 1e4;
 }
+
+// The area in square centimetres of `cloth` that shows its inside to somebody in front who
+// looks down by an angle in degrees, where nothing else of `all` hides it.
+export function insideOut(cloth, all, down, use = () => true) {
+  const angle = down * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+  const tipped = mesh => { const out = placed(mesh); for (let i = 0; i < out.length; i += 3) [out[i + 1], out[i + 2]] = [cos * out[i + 1] - sin * out[i + 2], sin * out[i + 1] + cos * out[i + 2]]; return out; };
+  const [own, ...others] = [cloth, ...all.filter(mesh => mesh !== cloth)].map(mesh => scan(tipped(mesh), mesh.geometry.index.array, views[0], () => true, null, -1));
+  return [...own].filter(([key, { depth, front, id }]) => front < 0 && use(id) && others.every(seen => !(seen.get(key)?.depth > depth))).length * step * step * 1e4;
+}
