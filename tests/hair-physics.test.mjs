@@ -433,6 +433,16 @@ for (const [file, hair, side] of [['female_base.glb', 'curly_bob'], ['female_bas
     for (let i = 1; i <= 60; i++) { breathe(i / 60); physics.step(1 / 60); }
     const crept = Math.max(...moves.map(i => new Vector3(...at(i)).distanceTo(new Vector3(...point(solver.positions, i)))));
     assert.ok(crept < .02, `it crept ${Math.round(1000 * crept)} mm`);
+    // Locks used to fold up against the shoulder into a ball. How straight the part
+    // of each one runs that lies on the bed, 1 for a line.
+    if (hair !== 'curly_bob') for (let end = links - 1; end < solver.count; end += links) {
+      let from = end, length = 0;
+      while (from > end - links + 1 && at(from - 1)[1] < night.pressed(at(from - 1)[0], at(from - 1)[2]) + .01) from--;
+      if (end - from < 3) continue;
+      for (let i = from; i < end; i++) length += new Vector3(...at(i)).distanceTo(new Vector3(...at(i + 1)));
+      const straight = new Vector3(...at(from)).distanceTo(new Vector3(...at(end))) / length;
+      assert.ok(straight > .4, `lock ${(end + 1) / links} lies in a bundle, ${straight.toFixed(2)}`);
+    }
     if (side) {
       // Which way the ends point that lie on the bed: 1 when all go one way, 0 for a fan.
       const lies = i => solver.free[i] && at(i)[1] < night.pressed(at(i)[0], at(i)[2]) + .01;

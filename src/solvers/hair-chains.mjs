@@ -797,8 +797,10 @@ export function createChainSolver(chains, {
   // pack or a shoulder could leave its end on the wrong side.
   function fall() {
     const s = solver.scale, p = [0, 0, 0], q = [0, 0, 0], course = [0, 0, 0], way = [0, 0, 0], neck = surface.neck;
+    surface.turn(0, 0, 1, carried);
+    const faceUp = bed && carried[1] > .7;
     for (let c = 0; c < chains.length; c++) {
-      let laid = false;
+      let laid = false, landed = false, ahead = 0, across = 0;
       const first = offsets[c], last = first + chains[c].points.length - 1;
       for (let i = first + 1; i <= last; i++) {
         if (!free[i]) continue;
@@ -837,6 +839,28 @@ export function createChainSolver(chains, {
               if (push <= 0) break;
               surface.turn(field[0], field[1], field[2], normal);
               for (let k = 0; k < 3; k++) q[k] += normal[k] * push;
+            }
+          }
+          // Behind somebody on the back it runs on over the bed the way it came, and
+          // round the shoulder. Pressed against the shoulder it would bundle up.
+          if (faceUp && q[1] < bed.height(q[0], q[2]) + .006 * s) {
+            if (!landed) {
+              landed = true;
+              const d = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1;
+              ahead = (q[0] - p[0]) / d; across = (q[2] - p[2]) / d;
+            }
+            for (let pass = 0; pass < 3; pass++) {
+              q[0] = p[0] + ahead * step; q[2] = p[2] + across * step;
+              q[1] = bed.height(q[0], q[2]) + .006 * s;
+              surface.toRest(q[0], q[1], q[2], at);
+              surface.sample(at[0], at[1], at[2], field);
+              if (field[3] >= room[i]) break;
+              surface.turn(field[0], field[1], field[2], normal);
+              const d = Math.hypot(normal[0], normal[2]) || 1, x = normal[0] / d, z = normal[2] / d, into = ahead * x + across * z;
+              if (into >= 0) break;
+              const u = ahead - into * x, v = across - into * z, e = Math.hypot(u, v);
+              ahead = e > .05 ? u / e : -z;
+              across = e > .05 ? v / e : x;
             }
           }
           for (let k = 0; k < 3; k++) p[k] = q[k];
