@@ -54,14 +54,14 @@ function fail(kind, message) {
 // functions with their names.
 function hire() {
   const source = `const __name = f => f, port = globalThis.process?.getBuiltinModule?.('node:worker_threads').parentPort ?? self, solvers = [];
-const works = [${works.map(({ work, base }) => `() => (${work})(${base ? `(${base})()` : ''})`).join(',\n')}];
-const solver = kind => solvers[kind] ??= works[kind]();
+const works = [${works.map(({ work, base }) => `module => (${work})(${base ? `(${base})(module)` : ''})`).join(',\n')}];
+const solver = (kind, module) => solvers[kind] ??= works[kind](module);
 let take;
-port.onmessage = ({ data: { kind, data, open, piece, last } }) => {
-  if (open) take = solver(kind).open(data);
+port.onmessage = ({ data: { kind, module, data, open, piece, last } }) => {
+  if (open) take = solver(kind, module).open(data);
   else if (piece) take(piece);
   else if (last) { if (take) port.postMessage(last === 'lost' ? null : take()); take = null; }
-  else port.postMessage(solver(kind).solve(data));
+  else port.postMessage(solver(kind, module).solve(data));
 };`;
   const member = { job: null, knows: works.length, worker: start(source, out => {
     const { job } = member;
@@ -99,7 +99,7 @@ function next() {
       }
     }
     const { open, mail } = member.job = queue.shift();
-    member.worker.post({ kind, data, open });
+    member.worker.post({ kind, data, open, module: works[kind].module });
     member.job.post = message => member.worker.post(message);
     mail.forEach(member.job.post);
   }
@@ -109,15 +109,27 @@ function next() {
   }
 }
 
-// Work may be built on that of another function, which it is then given.
-export function crewOf(work, base) {
-  const kind = works.push({ work, base, able: true }) - 1;
+// The cloth solvers also exist with their inner loops in WebAssembly, which gives the
+// same shapes sooner. Whoever first asks with its `own` solvers has those loaded, and gets
+// its own back meanwhile. So does a page that can't have them.
+let asked, made;
+export function faster(own) {
+  asked ??= import('./kernels.mjs').then(({ begin }) => begin(solvers => { made = solvers; })).catch(() => {});
+  return made ?? own;
+}
+
+// Work may be built on that of another function, which it is then given. If it has a faster
+// twin by this `name`, that one does it as soon as it is there.
+export function crewOf(work, base, name) {
+  let kind = works.push({ work, base, able: true }) - 1;
   const crew = {
     // A job, or nothing where there are no workers. `settled` is a promise that
     // it is done. Without a result the work is still to do.
     // The data of an `open` one go on in what it is told to `post`: each a `piece`, and
     // then word that it was the `last`.
     send(data, open = false) {
+      const fast = faster(works)[name];
+      if (fast) kind = fast.kind ??= works.push(fast) - 1;
       if (!works[kind].able || !(cores() > 1)) return null;
       const job = { kind, data, open, mail: [], done: false, result: null };
       job.post = message => { job.mail.push(message); };

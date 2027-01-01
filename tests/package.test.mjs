@@ -67,12 +67,16 @@ test('the README embeds every gallery sheet and the WebP files are complete', as
 });
 
 // A browser has no Node built-ins and needs an import map entry per package.
-// `src/node` and `src/pack` run in Node alone.
+// `src/node` and `src/pack` run in Node alone. Nothing is loaded while a page runs, but for
+// the compiled cloth solvers: they are 77 KB that most of a page does without, and where
+// they don't come, those in JavaScript go on.
+const later = { 'shared/crew.mjs': ['./kernels.mjs'] };
 test('browser modules import only each other and three', async () => {
   for (const name of await readdir(new URL('src/', root), { recursive: true })) {
     if (!name.endsWith('.mjs') || /^(node|pack)\//.test(name)) continue;
     const { imports, parts } = cut(await read('src/' + name));
-    for (const part of parts.values()) assert.ok(!part.asks.length && !part.names.has('require'), 'src/' + name + ' loads a module while it runs');
+    assert.deepEqual([...parts.values()].flatMap(({ asks }) => asks), later[name] ?? [], 'src/' + name + ' loads a module while it runs');
+    for (const part of parts.values()) assert.ok(!part.names.has('require'), 'src/' + name + ' requires a module');
     for (const id of imports) assert.match(id, /^(three|\.\.?\/(?!(.*\/)?(node|pack)\/)[\w./-]+\.mjs)$/, 'src/' + name);
   }
   assert.doesNotMatch(await read('src/shared/scapulohumeral.mjs'), /^import/m);

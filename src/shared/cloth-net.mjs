@@ -4,9 +4,9 @@
 //
 // All of it is one function that needs nothing from outside, because its source is
 // what a worker is made of. What goes in and comes out is plain data.
-import { crewOf } from './crew.mjs';
+import { crewOf, faster } from './crew.mjs';
 
-function netWork() {
+function netWork(kernels) {
   const { abs, atan2, sqrt, min, max, exp, floor, ceil, round, PI } = Math;
   const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
   const ease = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -57,6 +57,7 @@ function netWork() {
   function seatBox({ x = 0, z = 0, wide, deep, top, thick = Infinity, yaw = 0 }) {
     const s = Math.sin(yaw), c = Math.cos(yaw), W = wide / 2 - EDGE, D = deep / 2 - EDGE, T = top - EDGE, B = top - thick + EDGE, out = { x: 0, y: 0, z: 0, depth: 0 };
     return {
+      //| box: [1, x, z, wide / 2, deep / 2, top, thick, s, c],
       // The way out for a point that is in the box or nearer to it than `room`. With `sharp`
       // it goes the same way, but as far as out of a box with sharp edges.
       against(X, Y, Z, room, sharp = false) {
@@ -172,7 +173,13 @@ function netWork() {
     }
     const bearing = list.filter(({ bears }) => bears);
     const still = frame => { frame.carry.fill(0); frame.carry[0] = frame.carry[4] = frame.carry[8] = 1; };
+    // The same in plain numbers: kind, part, whether it bears somebody, and its shape.
+    //| const solids = list.flatMap(({ kind, part = -1, bears, axes = [], at = [], half, a = [], way = [], long, from, to, radius }) => {
+    //|   const own = [['box', 'rod', 'disc'].indexOf(kind), part, +!!bears, ...kind === 'rod' ? [...a, ...way, long, from, to] : [...axes, ...at, ...kind === 'box' ? half : [radius, half]]];
+    //|   return [...own, ...Array(18 - own.length).fill(0)];
+    //| });
     return {
+      //| box: first?.box, solids, frames,
       // How far what somebody rides on goes in a step, over the ground. The air goes along.
       ridden(way) { const frame = frames[rides]; way[0] = frame ? frame.here[9] - frame.last[9] : 0; way[2] = frame ? frame.here[11] - frame.last[11] : 0; },
       // The way out of all of them together: out of one after the other.
@@ -329,6 +336,11 @@ function netWork() {
     const rods = list.map(rod => ({ ...rod, radius: new Float32Array(ALONG * ROUND), before: new Float32Array(ALONG * ROUND), now: new Float32Array(ALONG * ROUND),
       // Origin, length and three axes at the last pose, this one, and the step before and at hand.
       was: new Float64Array(13), is: new Float64Array(13), last: new Float64Array(13), here: new Float64Array(13), carry: new Float64Array(12), far: 0, most: 0 }));
+    // What a net reads of them at every step lies together, with room for the nets as well.
+    // A seat from before the module came has no numbers for it.
+    //| const legs = [...new Set(list.map(({ leg }) => leg).filter(Boolean))], N = list.length, store = (!seat || 'box' in seat) && kernels.room(1 << 24);
+    //| const fast = store && store.put([[Float64Array, 13 * N], [Float64Array, 12 * N], [Float32Array, ALONG * ROUND * N], [Float64Array, N], Int32Array.from(list, ({ leg }) => legs.indexOf(leg) + 1), Float64Array.from(seat?.box ?? Array(9).fill(0)), Float64Array.from(seat?.solids ?? []), [Float64Array, 24 * (seat?.frames?.length ?? 0)]]);
+    //| if (fast) rods.forEach((rod, k) => { [rod.here, rod.carry, rod.radius] = [13, 12, ALONG * ROUND].map((n, own) => fast.arrays[own].subarray(k * n, k * n + n)); });
     // A cell without a vertex takes the mean of its neighbours. Where no skin is
     // at all, as between hip and trunk, there is nothing to lie on.
     const copy = new Float32Array(ALONG * ROUND);
@@ -426,6 +438,11 @@ function netWork() {
     let hands = null, held = null;
     const palms = [];
     return { rods, seat, skins, points, cover, skin, against, palms,
+      // Where the rods lie for a net in the same module, and what else of the step at hand has to go there.
+      //| fast: fast && { put: store.put, spots: fast.spots, tell() {
+      //|   rods.forEach(({ far }, k) => { fast.arrays[3][k] = far; });
+      //|   seat?.frames?.forEach(({ here, carry }, k) => { fast.arrays[7].set(here, 24 * k); fast.arrays[7].set(carry, 24 * k + 12); });
+      //| } },
       // How thick the flesh is, once it is measured.
       filled() { for (const rod of rods) { fill(rod.now); rod.most = rod.now.reduce((m, r) => max(m, r), 0); } },
       begin() { for (const rod of rods) { rod.was.set(rod.is); rod.here.set(rod.is); rod.before.set(rod.now); rod.far = rod.now.reduce((m, r) => max(m, r), 0); } },
@@ -467,13 +484,19 @@ function netWork() {
     // Whether a vent lies between two columns of a row.
     const parted = (i, di, j) => breaks.some(({ i: b, row }) => j >= row && wrap(b - min(i, i + di)) < abs(di));
 
-    const p = new Float64Array(3 * count), old = new Float64Array(3 * count), speed = new Float64Array(3 * count), pin = new Float64Array(3 * sewn), from = pin.slice(), press = new Float32Array(count), touch = new Uint8Array(count), under = new Uint8Array(count), rode = [0, 0, 0];
+    let p = new Float64Array(3 * count), old = new Float64Array(3 * count), speed = new Float64Array(3 * count), pin = new Float64Array(3 * sewn), from = pin.slice(), press = new Float32Array(count), touch = new Uint8Array(count), under = new Uint8Array(count), rode = [0, 0, 0];
+    // The same arrays as the loops of a module read.
+    //| const F = Float64Array, f = list => F.from(list), sides = Uint32Array.from({ length: 2 * count }, (_, k) => { const m = k >> 1, j = floor(m / AROUND), i = m % AROUND, d = k % 2 ? 1 : -1; return parted(i, d, j) ? m : j * AROUND + wrap(i + d); });
+    //| const quick = body.fast?.put([p, old, speed, touch, under, sides, Uint32Array.from(E), f(S), f(tight), f(loose), f(hangs), f(deep), f(proud), f(free), [Int32Array, 4096], [Int32Array, count], [F, 4 * count], [F, 3 * count], [Int32Array, count], ...chair ? [[Uint32Array, 48 * count]] : []]);
+    //| const { e } = quick ?? {}, [P, Old, Speed, Touch, Under, Sides, Ends, Spans, Tight, Loose, Hangs, Deep, Proud, Free, Heads, Next, Air, Looked, Found, Pairs] = quick?.spots ?? [], [Here, Carry, Radius, Far, Leg, Seat, Solids, Frames] = body.fast?.spots ?? [];
+    //| if (quick) [p, old, speed, touch, under] = quick.arrays;
     // On straight legs the cloth goes back to its cut, flare and all, so that a
     // movement can begin and end with it as it hangs in any other pose.
     const hung = new Float32Array(3 * count);
     let upright = 0;
 
     function straighten(back) {
+      //| if (quick) return e.net_straighten(...Ends, ...Spans, ...Tight, ...Loose, ...Hangs, ...P, sewn, back);
       const fixed = 3 * sewn;
       for (let m = 0; m < threads; m++) {
         const t = back ? threads - 1 - m : m, a = E[2 * t], b = E[2 * t + 1], wa = a < fixed ? 0 : 1, wb = b < fixed ? 0 : 1;
@@ -502,7 +525,9 @@ function netWork() {
       triples.push(3 * a, 3 * n, 3 * b); cuts.push(wa * by, wm * by, wb * by, scale * sqrt(own[0] ** 2 + own[1] ** 2 + own[2] ** 2));
     }
     const T = Uint32Array.from(triples), C = Float32Array.from(cuts), bends = T.length / 3;
+    //| const bent = quick && bends ? body.fast.put([T, f(C)]) : null;
     function unbend() {
+      //| if (bent) return e.net_unbend(...bent.spots[0], ...bent.spots[1], ...P);
       for (let t = 0; t < bends; t++) {
         const a = T[3 * t], m = T[3 * t + 1], b = T[3 * t + 2], own = C[4 * t + 3], x = (p[a] + p[b]) / 2 - p[m], y = (p[a + 1] + p[b + 1]) / 2 - p[m + 1], z = (p[a + 2] + p[b + 2]) / 2 - p[m + 2], r2 = x * x + y * y + z * z;
         if (r2 <= own * own) continue;
@@ -514,6 +539,7 @@ function netWork() {
     }
 
     function contact() {
+      //| if (quick) { body.fast.tell(); return e.net_contact(...Here, ...Carry, ...Radius, ...Far, ...Leg, ...Seat, ...Solids, ...Frames, ...Deep, ...Free, ...Old, ...P, ...Touch, ...Looked, ...Found, sewn, floorY); }
       for (let n = sewn; n < count; n++) {
         const k = 3 * n, met = body.against(p[k], p[k + 1], p[k + 2], ROOM + .25 * deep[n]), give = free[floor(n / AROUND)];
         if (met.count) touch[n] = 1;
@@ -560,6 +586,7 @@ function netWork() {
       return min(inner.rows, max(0, round((inner.belt - belt + top + j * high - inner.top) / inner.high))) * AROUND + wrap(round(i));
     }) }));
     const homes = beneath.map(({ hint }) => hint.slice());
+    //| const layers = quick && below.every(inner => inner.quick) ? beneath.map(({ hint }, b) => body.fast.put([homes[b], hint])) : [];
     // The nearest node of another net: from its place on the pattern in a wide
     // circle, or in small steps from the last one.
     function seek({ rows }, q, stride, x, y, z, home, wide) {
@@ -588,6 +615,12 @@ function netWork() {
     }
     function lieOn(first) {
       for (const [b, { inner, hint }] of beneath.entries()) {
+        //| if (layers[b]) {
+        //|   const [Q, Was, , , Covered, Around, , , , , , , High] = inner.quick.spots;
+        //|   e.net_lie(...Q, ...Was, ...High, ...Around, ...Covered, ...layers[b].spots[0], ...layers[b].spots[1], ...Deep, ...Old, ...P, ...Touch, sewn, first ? 1 : 0);
+        //|   hint.set(layers[b].arrays[1]);
+        //|   continue;
+        //| }
         const { p: q, old: was, proud: high, under } = inner;
         if (first) under.fill(0);
         for (let n = sewn; n < count; n++) {
@@ -606,8 +639,13 @@ function netWork() {
     // near enough to matter is looked up now and then.
     const heads = new Int32Array(4096), next = new Int32Array(count), cell = (x, y, z) => (x * 73 + y * 1129 + z * 2917) & 4095;
     let pairs = [], looked = 0;
+    //| let many = -1;
     function meet() {
       if (looked++ % LOOK) return;
+      //| if (quick) {
+      //|   many = e.net_meet(...P, ...Heads, ...Next, ...Pairs, sewn);
+      //|   if (many !== -1) return;
+      //| }
       heads.fill(-1); pairs = [];
       for (let n = sewn; n < count; n++) {
         const k = 3 * n, x = p[k], y = p[k + 1], z = p[k + 2], a = floor(x / MEETS), b = floor(y / MEETS), c = floor(z / MEETS), j = floor(n / AROUND);
@@ -620,6 +658,7 @@ function netWork() {
       }
     }
     function apart() {
+      //| if (many !== -1) return e.net_apart(...Pairs, ...P, many);
       for (let i = 0; i < pairs.length; i += 2) {
         const k = pairs[i], q = pairs[i + 1], X = p[k] - p[q], Y = p[k + 1] - p[q + 1], Z = p[k + 2] - p[q + 2], r2 = X * X + Y * Y + Z * Z;
         if (r2 >= APART * APART || r2 < 1e-12) continue;
@@ -715,7 +754,9 @@ function netWork() {
     }
 
     const size = 4 * count + 3 * folds, sweep = kind === 'skirt' ? sweeping() : spreading();
-    return { data, belt, top, length: data.length, rows, count, high, held, sewn, turn, rest, scale, free, deep, proud, folds, room, p, old, under, posed, parted, seek, outOf, rests, normalAt, deepest, beneath, homes, size,
+    return {
+      //| quick,
+      data, belt, top, length: data.length, rows, count, high, held, sewn, turn, rest, scale, free, deep, proud, folds, room, p, old, under, posed, parted, seek, outOf, rests, normalAt, deepest, beneath, homes, size,
       // Where the cloth stands at first, and its waist there.
       begin({ whole, pin: waist }) {
         sweep.begin();
@@ -732,21 +773,30 @@ function netWork() {
         const stay = exp(-DRAG * dt);
         chair?.ridden?.(rode);
         for (let k = 0; k < 3 * sewn; k++) { old[k] = p[k]; p[k] = from[k] + (pin[k] - from[k]) * u; }
+        //| if (quick) {
+        //|   const air = quick.arrays[16];
+        //|   e.net_face(...Sides, ...P, ...Speed, ...Air, sewn);
+        //|   for (let k = 4 * sewn + 3; k < air.length; k += 4) air[k] *= exp(-FLAG * abs(air[k]) * dt) - 1;
+        //|   e.net_drift(...Air, ...P, ...Old, ...Speed, sewn, stay, weight * dt, rode[0], rode[2], dt);
+        //| } else
         for (let k = 3 * sewn; k < 3 * count; k += 3) {
           const [x, y, z] = normalAt(p, 3, k / 3), flat = speed[k] * x + speed[k + 1] * y + speed[k + 2] * z, less = flat * (exp(-FLAG * abs(flat) * dt) - 1);
           speed[k] = stay * (speed[k] + less * x); speed[k + 1] = stay * (speed[k + 1] + less * y) - weight * dt; speed[k + 2] = stay * (speed[k + 2] + less * z);
         }
+        //| if (!quick)
         for (let k = 3 * sewn; k < 3 * count; k++) { old[k] = p[k]; p[k] += dt * speed[k] + rode[k % 3]; }
         sweep.pull(dt);
         const home = 1 - exp(-6 * upright * dt);
         if (home) for (let k = 3 * sewn; k < 3 * count; k++) p[k] += home * (hung[k] - p[k]);
         touch.fill(0);
+        //| quick?.arrays[18].fill(-1);
         if (chair) { meet(); shelter(dt); }
         for (let n = 0; n < PULLS; n++) {
           straighten(n % 2);
           if (bends) unbend();
           if (n % 2 || n === PULLS - 1) { if (chair) apart(); contact(); lieOn(first && n === 1); }
         }
+        //| if (quick) e.net_measure(...P, ...Old, ...Speed, sewn, rode[0], rode[2], dt); else
         for (let k = 3 * sewn; k < 3 * count; k++) speed[k] = clamp((p[k] - old[k] - rode[k % 3]) / dt, -3, 3);
         for (let k = 0; k < count; k++) press[k] += (max(touch[k], under[k]) - press[k]) * .12;
       },
@@ -877,8 +927,9 @@ function netWork() {
   }
   return { AROUND, ROW, ROOM, OVER, BETWEEN, RIM, CAUGHT, OFF, LONG, CAP, ALONG, ROUND, ease, clamp, wrap, seatBox, solidsOf, columnsOf, surface, locate, spot, bodyOf, netOf, fall, solve, open };
 }
-export const { AROUND, ROW, ROOM, OVER, BETWEEN, RIM, CAUGHT, OFF, LONG, CAP, ALONG, ROUND, ease, clamp, wrap, seatBox, solidsOf, columnsOf, surface, locate, spot, bodyOf, netOf, fall } = netWork();
-export const netCrew = crewOf(netWork);
+const own = netWork();
+export const { AROUND, ROW, ROOM, OVER, BETWEEN, RIM, CAUGHT, OFF, LONG, CAP, ALONG, ROUND, ease, clamp, wrap, seatBox, columnsOf, surface, locate, spot, fall } = own, solidsOf = (...all) => faster(own).solidsOf(...all), bodyOf = (...all) => faster(own).bodyOf(...all), netOf = (...all) => faster(own).netOf(...all);
+export const netCrew = crewOf(netWork, null, 'netWork');
 
 // Snapshots of cloth, run through on a curve that turns nowhere at once: the cubic
 // B-spline over them. It ends right at the first and the last one.

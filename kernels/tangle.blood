@@ -1,0 +1,121 @@
+/// The stitches of a sheet whose faces pass through one another, as src/wardrobe/shoulder-shell.mjs finds them.
+namespace human.tangle
+
+const CELL: f64 = 0.02
+
+@inline
+fn cell(v: f64) -> i32 { std.f64.floor(v / CELL).to_i32() }
+@inline
+@overflow(wrap)
+fn bucket(x: i32, y: i32, z: i32) -> u64 { (((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 8191).to_u64() }
+
+/// Whether the line from `p` to `q` goes through a face.
+fn pierces(p: human.cross.Spot, q: human.cross.Spot, f: human.cross.Face) -> bool {
+    let u = human.cross.sub(f.b, f.a)
+    let v = human.cross.sub(f.c, f.a)
+    let d = human.cross.sub(q, p)
+    let h = human.cross.cross(d, v)
+    let det = human.cross.dot(u, h)
+    if std.f64.abs(det) < 1e-16 { return false }
+    let s = human.cross.sub(p, f.a)
+    let a = human.cross.dot(s, h) / det
+    if a < 0.0 || a > 1.0 { return false }
+    let r = human.cross.cross(s, u)
+    let b = human.cross.dot(d, r) / det
+    let t = human.cross.dot(v, r) / det
+    b >= 0.0 && a + b <= 1.0 && t >= 0.0 && t <= 1.0
+}
+
+@inline
+@overflow(wrap)
+fn put(p: [f64], q: [f64], index: [u32], f: u64, mut boxes: [f64]) -> bool {
+    let a = 3 * index[3 * f].to_u64()
+    let b = 3 * index[3 * f + 1].to_u64()
+    let c = 3 * index[3 * f + 2].to_u64()
+    let same = true
+    for k in 0..3u64 {
+        let x = p[a + k]
+        let y = p[b + k]
+        let z = p[c + k]
+        let xy0 = if x < y { x } else { y }
+        let xy1 = if x > y { x } else { y }
+        boxes[6 * f + k] = if xy0 < z { xy0 } else { z }
+        boxes[6 * f + 3 + k] = if xy1 > z { xy1 } else { z }
+        if q[a + k] != x || q[b + k] != y || q[c + k] != z { same = false }
+    }
+    same
+}
+
+/// Pairs of faces that pass through each other, in `met`. Two that both lie where they lay in `last`
+/// are taken over from `met`, which has the `had` numbers found then. Hands back how many numbers there
+/// are now, or 0xffffffff where a list has no room; `last` and `met` are then as they were.
+@export("tangle_moved")
+@overflow(wrap)
+pub fn tangle_moved(p: [f64], index: [u32], mut last: [f64], mut still: [u8], mut boxes: [f64], mut heads: [i32], mut nexts: [i32], mut items: [u32], mut seen: [i32], mut met: [u32], mut fresh: [u32], had: u32, before: u32) -> u32 {
+    let faces = index.len() / 3
+    let moved: u64 = 0
+    for f in 0..faces {
+        let same = put(p, last, index, f, mut boxes) && before != 0
+        still[f] = if same { 1 } else { 0 }
+        if !same { moved += 1 }
+    }
+    if moved == 0 { return had }
+    let found: u64 = 0
+    let count: u64 = 0
+    for i in 0..heads.len() { heads[i] = -1 }
+    for i in 0..faces { seen[i] = -1 }
+    for turn in 0..2u8 {
+        for f in 0..faces {
+            if still[f] == turn { continue }
+            let o = 6 * f
+            let i0 = index[3 * f]
+            let i1 = index[3 * f + 1]
+            let i2 = index[3 * f + 2]
+            let own = human.cross.face(p, index, f)
+            let mine = human.cross.Box3 { x0: boxes[o], y0: boxes[o + 1], z0: boxes[o + 2], x1: boxes[o + 3], y1: boxes[o + 4], z1: boxes[o + 5] }
+            for x in cell(mine.x0)..=cell(mine.x1) {
+                for y in cell(mine.y0)..=cell(mine.y1) {
+                    for z in cell(mine.z0)..=cell(mine.z1) {
+                        let key = bucket(x, y, z)
+                        let n: i32 = if turn == 1 { heads[key] } else { -1 }
+                        while n >= 0 {
+                            let g = items[n.to_u64()].to_u64()
+                            n = nexts[n.to_u64()]
+                            if seen[g] == f.to_i32() || g == f { continue }
+                            seen[g] = f.to_i32()
+                            let q = 6 * g
+                            if mine.x0 > boxes[q + 3] || boxes[q] > mine.x1 || mine.y0 > boxes[q + 4] || boxes[q + 1] > mine.y1 || mine.z0 > boxes[q + 5] || boxes[q + 2] > mine.z1 { continue }
+                            let j0 = index[3 * g]
+                            let j1 = index[3 * g + 1]
+                            let j2 = index[3 * g + 2]
+                            if i0 == j0 || i0 == j1 || i0 == j2 || i1 == j0 || i1 == j1 || i1 == j2 || i2 == j0 || i2 == j1 || i2 == j2 { continue }
+                            let other = human.cross.face(p, index, g)
+                            if !(pierces(own.a, own.b, other) || pierces(other.a, other.b, own) || pierces(own.b, own.c, other) || pierces(other.b, other.c, own) || pierces(own.c, own.a, other) || pierces(other.c, other.a, own)) { continue }
+                            if found + 1 >= fresh.len() { return 0xffffffff }
+                            fresh[found] = f.to_u32()
+                            fresh[found + 1] = g.to_u32()
+                            found += 2
+                        }
+                        if count == items.len() { return 0xffffffff }
+                        items[count] = f.to_u32()
+                        nexts[count] = heads[key]
+                        heads[key] = count.to_i32()
+                        count += 1
+                    }
+                }
+            }
+        }
+    }
+    for k in 0..had.to_u64() / 2 {
+        let f = met[2 * k]
+        let g = met[2 * k + 1]
+        if still[f.to_u64()] == 0 || still[g.to_u64()] == 0 { continue }
+        if found + 1 >= fresh.len() { return 0xffffffff }
+        fresh[found] = f
+        fresh[found + 1] = g
+        found += 2
+    }
+    for k in 0..found { met[k] = fresh[k] }
+    for i in 0..p.len() { last[i] = p[i] }
+    found.to_u32()
+}

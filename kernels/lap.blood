@@ -1,0 +1,576 @@
+/// The solver of src/shared/lap-solver.mjs: a net of cloth over tubes and a seat. The order of
+/// the sums is that of the JavaScript, so both lay a fold in the same place, to the last bit.
+namespace human.lap
+
+const TURNS: u64 = 48
+const STEP: f64 = 0.012
+const BENDS: u64 = 60
+const STRAIGHT: u64 = 54
+const FALLS: u64 = 330
+const SMOOTHS: f64 = 200.0
+const GAP: f64 = 0.010
+const ROAM: f64 = 0.02
+const T: u64 = 8
+const Q: u64 = 12
+
+/// What stays as it is through a whole solve.
+pub struct Net {
+    ring: [u32]
+    pattern: [f64]
+    free: [f64]
+    skin: [f64]
+    own: [f64]
+    slide: [f64]
+    lead: [f64]
+    wefts: [u32]
+    ends: [u32]
+    band: [f64]
+    limits: [f64]
+}
+
+/// The tubes of the legs: how far each reaches, and its numbers.
+pub struct Tubes { reach: [f64], info: [f64] }
+
+/// Everything about the pose that is a single number.
+@derive(Copy)
+pub struct Scene {
+    raise: f64
+    flex: f64
+    gx: f64
+    gy: f64
+    gz: f64
+    weight: f64
+    ax: f64
+    ay: f64
+    az: f64
+    slope: f64
+    drag: f64
+    close: f64
+    sits: bool
+    up_y: f64
+    up_z: f64
+    ahead_y: f64
+    ahead_z: f64
+    height: f64
+    edge: f64
+    breadth: f64
+    round: f64
+    floor: f64
+    hips: f64
+    cols: u64
+    given: bool
+}
+
+fn scene_of(s: [f64]) -> Scene {
+    Scene {
+        raise: s[0], flex: s[1], gx: s[2], gy: s[3], gz: s[4], weight: s[5], ax: s[6], ay: s[7], az: s[8],
+        slope: s[9], drag: s[10], close: s[11], sits: s[12] != 0.0, up_y: s[13], up_z: s[14], ahead_y: s[15],
+        ahead_z: s[16], height: s[17], edge: s[18], breadth: s[19], round: s[20], floor: s[21], hips: s[22],
+        cols: s[23].to_u64(), given: s[24] != 0.0,
+    }
+}
+
+@inline
+fn least(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+@inline
+fn most(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+@inline
+fn sign(x: f64) -> f64 { if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { x } }
+@inline
+fn clamp(v: f64, low: f64, high: f64) -> f64 { if v < low { low } else if v > high { high } else { v } }
+fn smoothstep(v: f64, low: f64, high: f64) -> f64 {
+    let x = clamp((v - low) / (high - low), 0.0, 1.0)
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// `Math.hypot` of V8, sum by sum.
+pub fn hypot(x: f64, y: f64, z: f64) -> f64 {
+    let a = std.f64.abs(x)
+    let b = std.f64.abs(y)
+    let c = std.f64.abs(z)
+    let top = most(most(a, b), c)
+    if top == 0.0 { return 0.0 }
+    let sum: f64 = 0.0
+    let lost: f64 = 0.0
+    let parts: [f64; 3] = [a, b, c]
+    for i in 0..3u64 {
+        let n = parts[i] / top
+        let term = n * n - lost
+        let next = sum + term
+        lost = (next - sum) - term
+        sum = next
+    }
+    std.f64.sqrt(sum) * top
+}
+
+@overflow(wrap)
+fn bend(net: Net, s: Scene, limbs: [f64], ways: [f64], k: u64, mut home: [f64], mut last: [f64], mut places: [f64], mut found: [i32]) {
+    let size = net.free.len()
+    let count = net.skin.len() / size
+    let at: u64 = if s.given { 0 } else { k }
+    let start = Q * count * at
+    let share = k.to_f64() / BENDS.to_f64()
+    let over = share * s.raise
+    let under = share * s.flex
+    let wide = places.len()
+    for i in 0..wide { places[i] = ways[wide * at + i] }
+    for i in 0..last.len() { last[i] = home[i] }
+    let l: u64 = 0
+    for j in 0..size {
+        let i = 3 * j
+        let x = net.pattern[i]
+        let y = net.pattern[i + 1] - net.own[j] * (over * net.slide[2 * j] - under * net.slide[2 * j + 1])
+        let z = net.pattern[i + 2]
+        let px: f64 = 0.0
+        let py: f64 = 0.0
+        let pz: f64 = 0.0
+        let e = start
+        for _ in 0..count {
+            let w = net.skin[l]
+            if w != 0.0 {
+                let m = limbs[e..e + 12]
+                px += w * (m[0] * x + m[3] * y + m[6] * z + m[9])
+                py += w * (m[1] * x + m[4] * y + m[7] * z + m[10])
+                pz += w * (m[2] * x + m[5] * y + m[8] * z + m[11])
+            }
+            l += 1
+            e += Q
+        }
+        home[i] = px
+        home[i + 1] = py
+        home[i + 2] = pz
+    }
+    for i in 0..found.len() { found[i] = -1 }
+}
+
+/// The tubes that a place could touch before it has gone further than ROAM, one bit each.
+@overflow(wrap)
+fn look(shapes: Tubes, places: [f64], mut from: [f64], mut found: [i32], slot: u64, px: f64, py: f64, pz: f64) -> u32 {
+    let bits: u32 = 0
+    let count = shapes.info.len() / T
+    for n in 0..count {
+        let f = shapes.info[T * n..T * n + T]
+        let p = places[Q * n..Q * n + Q]
+        let x = px - p[0]
+        let y = py - p[1]
+        let z = pz - p[2]
+        let t = x * p[3] + y * p[4] + z * p[5]
+        let rows = f[6]
+        let bit = 1u32 << n.to_u32()
+        if rows != 0.0 && t > -ROAM && t < (rows - 1.0) * STEP + ROAM && px * p[0] > -ROAM {
+            bits |= bit
+        } else if !(t < -f[2] - ROAM || t > f[1] + f[3] + ROAM) {
+            let u = x * p[6] + y * p[7] + z * p[8]
+            let v = x * p[9] + y * p[10] + z * p[11]
+            let far = f[4] + ROAM
+            if u * u + v * v < far * far || rows != 0.0 { bits |= bit }
+        }
+    }
+    from[3 * slot] = px
+    from[3 * slot + 1] = py
+    from[3 * slot + 2] = pz
+    found[slot] = bits.to_i32()
+    bits
+}
+
+@inline
+@overflow(wrap)
+fn strays(from: [f64], slot: u64, px: f64, py: f64, pz: f64) -> bool {
+    let x = px - from[3 * slot]
+    let y = py - from[3 * slot + 1]
+    let z = pz - from[3 * slot + 2]
+    x * x + y * y + z * z > 0.98 * ROAM * ROAM
+}
+
+@derive(Copy)
+pub struct Way { x: f64, y: f64, z: f64, any: bool }
+
+/// How a ring of a tube is read between its rows and columns, added to `from` in the order of the JavaScript.
+@inline
+@overflow(wrap)
+fn between(from: f64, reach: [f64], at: u64, left: u64, right: u64, f: f64, m: f64) -> f64 {
+    let a = at + left
+    let b = at + right
+    from + (1.0 - m) * ((1.0 - f) * reach[a] + f * reach[b]) + m * ((1.0 - f) * reach[a + TURNS] + f * reach[b + TURNS])
+}
+
+/// The way out of the legs and the seat from a place that is inside.
+@overflow(wrap)
+fn clear(s: Scene, shapes: Tubes, places: [f64], mut from: [f64], mut found: [i32], slot: u64, falling: bool, x0: f64, y0: f64, z0: f64) -> Way {
+    let px = x0
+    let py = y0
+    let pz = z0
+    let known = found[slot]
+    let bits = known.to_u32()
+    if known < 0 || strays(from, slot, px, py, pz) { bits = look(shapes, places, mut from, mut found, slot, px, py, pz) }
+    while bits != 0 {
+        let n = bits.trailing_zeros().to_u64()
+        bits &= bits - 1
+        let i = shapes.info[T * n..T * n + T]
+        let p = places[Q * n..Q * n + Q]
+        let x = px - p[0]
+        let y = py - p[1]
+        let z = pz - p[2]
+        let t = x * p[3] + y * p[4] + z * p[5]
+        let long = i[1]
+        let past = if t < 0.0 { t } else if t > long { t - long } else { 0.0 }
+        let cap = if past > 0.0 { i[3] } else { i[2] }
+        let lid = i[6]
+        let roofed = lid != 0.0 && t >= 0.0 && t < (lid - 1.0) * STEP && px * p[0] > 0.0
+        if !roofed && (past >= cap || past <= -cap) { continue }
+        let u = x * p[6] + y * p[7] + z * p[8]
+        let v = x * p[9] + y * p[10] + z * p[11]
+        let square = u * u + v * v
+        if square > i[4] * i[4] && lid == 0.0 { continue }
+        let part = u / (std.f64.abs(u) + std.f64.abs(v) + 1e-12)
+        let turn = (if v < 0.0 { 2.0 - part } else if part < 0.0 { 4.0 + part } else { part }) * 48.0 / 4.0
+        let c = turn.to_i32().to_u32()
+        let f = turn - c.to_f64()
+        let left = (c % 48).to_u64()
+        let right = ((c + 1) % 48).to_u64()
+        let along = t / STEP
+        let row = if along < 0.0 { 0.0 } else if along > i[0] - 1.001 { i[0] - 1.001 } else { along }
+        let h = row.to_i32().to_u32()
+        let wall = between(GAP, shapes.reach, i[5].to_u32().to_u64() + h.to_u64() * TURNS, left, right, f, row - h.to_f64())
+        if roofed {
+            let high = least(most(0.0, along), lid - 1.001)
+            let g = high.to_i32().to_u32()
+            let top = between(0.0, shapes.reach, i[7].to_u32().to_u64() + g.to_u64() * TURNS, left, right, f, high - g.to_f64()) - 0.004
+            let far = std.f64.sqrt(square)
+            if far > top && far < top + 0.08 {
+                let pull = most(if past != 0.0 { 0.0 } else { wall }, top) / far - 1.0
+                px += pull * (u * p[6] + v * p[9])
+                py += pull * (u * p[7] + v * p[10])
+                pz += pull * (u * p[8] + v * p[11])
+                if bits != 0 && strays(from, slot, px, py, pz) {
+                    bits = look(shapes, places, mut from, mut found, slot, px, py, pz) & ~((2u32 << n.to_u32()) - 1)
+                }
+                continue
+            }
+            if past >= cap || past <= -cap { continue }
+        }
+        let share = past * past / (cap * cap) + square / (wall * wall)
+        if share >= 1.0 { continue }
+        let push = 1.0 / std.f64.sqrt(share + 1e-9) - 1.0
+        let end = push * past
+        px += push * (u * p[6] + v * p[9]) + end * p[3]
+        py += push * (u * p[7] + v * p[10]) + end * p[4]
+        pz += push * (u * p[8] + v * p[11]) + end * p[5]
+        if bits != 0 && strays(from, slot, px, py, pz) {
+            bits = look(shapes, places, mut from, mut found, slot, px, py, pz) & ~((2u32 << n.to_u32()) - 1)
+        }
+    }
+    if s.sits && falling {
+        let under = s.floor - py * s.up_y - pz * s.up_z
+        if under > 0.0 {
+            py += under * s.up_y
+            pz += under * s.up_z
+        }
+        let p = std.f64.abs(px) - s.breadth + s.round
+        let q = py * s.ahead_y + pz * s.ahead_z - s.edge + s.round
+        let r = py * s.up_y + pz * s.up_z - s.height + s.round
+        let pq = if p > q { p } else { q }
+        let top = if pq > r { pq } else { r }
+        if top < s.round {
+            let a = most(0.0, p)
+            let b = most(0.0, q)
+            let c = most(0.0, r)
+            let length = if top > 0.0 { std.f64.sqrt(a * a + b * b + c * c) } else { 1.0 }
+            if top <= 0.0 {
+                a = if p == top { 1.0 } else { 0.0 }
+                b = if p != top && q == top { 1.0 } else { 0.0 }
+                c = if p != top && q != top { 1.0 } else { 0.0 }
+            }
+            let push = least(0.004, s.round - (if top > 0.0 { length } else { top })) / length
+            if push > 0.0 {
+                a *= push * sign(px)
+                b *= push
+                c *= push
+                px += a
+                py += b * s.ahead_y + c * s.up_y
+                pz += b * s.ahead_z + c * s.up_z
+            }
+        }
+        let beyond = if r > 0.0 { std.f64.abs(px) - s.hips - most(0.0, q + s.edge - s.round - 0.08) } else { 0.0 }
+        if beyond > 0.0 { px -= sign(px) * least(0.004, beyond) }
+    }
+    let x = px - x0
+    let y = py - y0
+    let z = pz - z0
+    Way { x, y, z, any: x != 0.0 || y != 0.0 || z != 0.0 }
+}
+
+@overflow(wrap)
+fn pull(ends: [u32], band: [f64], limits: [f64], mut node: [f64], back: bool) {
+    let links = ends.len() / 2
+    for n in 0..links {
+        let link = if back { links - 1 - n } else { n }
+        let e = 2 * link
+        let a = ends[e].to_u64()
+        let b = ends[e + 1].to_u64()
+        let ax = node[a]
+        let ay = node[a + 1]
+        let az = node[a + 2]
+        let bx = node[b]
+        let by = node[b + 1]
+        let bz = node[b + 2]
+        let x = bx - ax
+        let y = by - ay
+        let z = bz - az
+        let square = x * x + y * y + z * z
+        if square >= band[e] && square <= band[e + 1] { continue }
+        let l = 6 * link
+        let length = std.f64.sqrt(square)
+        let short = limits[l]
+        let long = limits[l + 1]
+        let over = if length > long { limits[l + 3] * (length - long) } else if length < short { limits[l + 2] * (length - short) } else { 0.0 }
+        if over == 0.0 { continue }
+        let w = over / length
+        let p = w * limits[l + 4]
+        let q = w * limits[l + 5]
+        node[a] = ax + p * x
+        node[a + 1] = ay + p * y
+        node[a + 2] = az + p * z
+        node[b] = bx - q * x
+        node[b + 1] = by - q * y
+        node[b + 2] = bz - q * z
+    }
+}
+
+@inline
+fn apart(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
+
+/// Folds lie against each other: two nodes with cloth between them keep their distance.
+@overflow(wrap)
+fn meet(net: Net, close: f64, cols: u64, mut now: [f64], j: u64, k: u64) {
+    let across = apart(j % cols, k % cols)
+    if (if across < cols - across { across } else { cols - across }) + apart(j / cols, k / cols) < 3 { return }
+    let i = 3 * j
+    let u = 3 * k
+    let a = now[i] - now[u]
+    let b = now[i + 1] - now[u + 1]
+    let c = now[i + 2] - now[u + 2]
+    let length = std.f64.sqrt(a * a + b * b + c * c)
+    let pat = net.pattern
+    let room = least(close, hypot(pat[i] - pat[u], pat[i + 1] - pat[u + 1], pat[i + 2] - pat[u + 2]))
+    if length >= room || length == 0.0 { return }
+    let push = 0.4 * (room - length) / (length * (net.free[j] + net.free[k]))
+    let p = push * net.free[j]
+    let q = push * net.free[k]
+    now[i] += p * a
+    now[i + 1] += p * b
+    now[i + 2] += p * c
+    now[u] -= q * a
+    now[u + 1] -= q * b
+    now[u + 2] -= q * c
+}
+
+@overflow(wrap)
+fn unfold(net: Net, close: f64, cols: u64, mut now: [f64], mut heads: [i32], mut chain: [i32]) {
+    let width = 1.0 / close
+    let reach = close * close
+    let around: [i32; 27] = [0; 27]
+    for i in 0..heads.len() { heads[i] = -1 }
+    for j in 0..net.free.len() {
+        if net.free[j] == 0.0 { continue }
+        let i = 3 * j
+        let x = std.f64.floor(now[i] * width).to_i32()
+        let y = std.f64.floor(now[i + 1] * width).to_i32()
+        let z = std.f64.floor(now[i + 2] * width).to_i32()
+        let x0 = (x - 1) * 73856093
+        let x1 = x * 73856093
+        let x2 = (x + 1) * 73856093
+        let empty: u32 = 0
+        let n: u64 = 0
+        for r in 0..3i32 {
+            for q in 0..3i32 {
+                let line = ((y + q - 1) * 19349663) ^ ((z + r - 1) * 83492791)
+                let a = heads[((line ^ x0) & 4095).to_u64()]
+                let b = heads[((line ^ x1) & 4095).to_u64()]
+                let c = heads[((line ^ x2) & 4095).to_u64()]
+                around[n] = a
+                around[n + 1] = b
+                around[n + 2] = c
+                empty |= ((a.to_u32() >> 31) | ((b.to_u32() >> 31) << 1) | ((c.to_u32() >> 31) << 2)) << n.to_u32()
+                n += 3
+            }
+        }
+        let full = ~empty & 0x7ffffff
+        while full != 0 {
+            let k = around[full.trailing_zeros().to_u64()]
+            while k >= 0 {
+                let u = 3 * k.to_u64()
+                let a = now[i] - now[u]
+                let b = now[i + 1] - now[u + 1]
+                let c = now[i + 2] - now[u + 2]
+                if a * a + b * b + c * c < reach { meet(net, close, cols, mut now, j, k.to_u64()) }
+                k = chain[k.to_u64()]
+            }
+            full &= full - 1
+        }
+        let cell = ((x1 ^ (y * 19349663) ^ (z * 83492791)) & 4095).to_u64()
+        chain[j] = heads[cell]
+        heads[cell] = j.to_i32()
+    }
+}
+
+@overflow(wrap)
+fn fall(net: Net, s: Scene, mut now: [f64], speed: [f64], sweep: f64) {
+    let g = 9.8 / 176400.0
+    let top = 1.8 / 420.0
+    for j in 0..net.free.len() {
+        let f = net.free[j]
+        if f == 0.0 { continue }
+        let i = 3 * j
+        let led = sweep * net.own[j] * net.lead[j] * s.weight
+        let x = clamp(s.drag * speed[i], -top, top)
+        let y = clamp(s.drag * speed[i + 1], -top, top)
+        let z = clamp(s.drag * speed[i + 2], -top, top)
+        now[i] += f * (x + g * (s.gx + led * s.ax))
+        now[i + 1] += f * (y + g * (s.gy + led * s.ay))
+        now[i + 2] += f * (z + g * (s.gz + led * s.az))
+    }
+}
+
+@overflow(wrap)
+fn hold(free: [f64], home: [f64], mut now: [f64]) {
+    for j in 0..free.len() {
+        let f = free[j]
+        let held = if f != 0.0 { 0.1 * (1.0 - f) } else { 1.0 }
+        if held == 0.0 { continue }
+        let i = 3 * j
+        now[i] += held * (home[i] - now[i])
+        now[i + 1] += held * (home[i + 1] - now[i + 1])
+        now[i + 2] += held * (home[i + 2] - now[i + 2])
+    }
+}
+
+@overflow(wrap)
+fn rest(net: Net, s: Scene, shapes: Tubes, places: [f64], mut from: [f64], mut found: [i32], mut now: [f64], old: [f64], mut touched: [i32], falling: bool, grip: f64) {
+    let size = net.free.len()
+    let wefts = net.wefts
+    // A wide stitch may not straddle a leg either.
+    for e in 0..wefts.len() / 2 {
+        let a = wefts[2 * e].to_u64()
+        let b = wefts[2 * e + 1].to_u64()
+        let way = clear(s, shapes, places, mut from, mut found, size + e, falling, 0.5 * (now[a] + now[b]), 0.5 * (now[a + 1] + now[b + 1]), 0.5 * (now[a + 2] + now[b + 2]))
+        if !way.any { continue }
+        now[a] += way.x
+        now[a + 1] += way.y
+        now[a + 2] += way.z
+        now[b] += way.x
+        now[b + 1] += way.y
+        now[b + 2] += way.z
+    }
+    for j in 0..size {
+        if net.free[j] == 0.0 { continue }
+        let i = 3 * j
+        let way = clear(s, shapes, places, mut from, mut found, j, falling, now[i], now[i + 1], now[i + 2])
+        if !way.any { continue }
+        now[i] += way.x
+        now[i + 1] += way.y
+        now[i + 2] += way.z
+        touched[j] = 1
+        if !falling { continue }
+        // Friction holds what would slip by less than it can carry.
+        let depth = std.f64.sqrt(way.x * way.x + way.y * way.y + way.z * way.z)
+        let nx = way.x / depth
+        let ny = way.y / depth
+        let nz = way.z / depth
+        let x = now[i] - old[i]
+        let y = now[i + 1] - old[i + 1]
+        let z = now[i + 2] - old[i + 2]
+        let along = x * nx + y * ny + z * nz
+        let u = x - along * nx
+        let v = y - along * ny
+        let w = z - along * nz
+        let held = least(1.0, grip * depth / (std.f64.sqrt(u * u + v * v + w * w) + 1e-9))
+        now[i] -= held * u
+        now[i + 1] -= held * v
+        now[i + 2] -= held * w
+    }
+}
+
+@overflow(wrap)
+fn measure(now: [f64], old: [f64], mut speed: [f64], mut touched: [i32]) {
+    for j in 0..touched.len() {
+        let i = 3 * j
+        let calm = if touched[j] != 0 { 0.8 } else { 1.0 }
+        speed[i] = calm * (now[i] - old[i])
+        speed[i + 1] = calm * (now[i + 1] - old[i + 1])
+        speed[i + 2] = calm * (now[i + 2] - old[i + 2])
+        touched[j] = 0
+    }
+}
+
+/// Press out what is sharper than the net can carry.
+@overflow(wrap)
+fn press(net: Net, s: Scene, shapes: Tubes, places: [f64], mut from: [f64], mut found: [i32], mut now: [f64], mut old: [f64]) {
+    for _ in 0..4u64 {
+        for i in 0..now.len() { old[i] = now[i] }
+        for j in 0..net.free.len() {
+            if net.free[j] == 0.0 { continue }
+            let i = 3 * j
+            let n = 3 * net.ring[4 * j].to_u64()
+            let t = 3 * net.ring[4 * j + 1].to_u64()
+            let w = 3 * net.ring[4 * j + 2].to_u64()
+            let e = 3 * net.ring[4 * j + 3].to_u64()
+            for a in 0..3u64 {
+                now[i + a] += 0.35 * net.free[j] * (0.25 * (old[n + a] + old[t + a] + old[w + a] + old[e + a]) - old[i + a])
+            }
+        }
+        for j in 0..net.free.len() {
+            if net.free[j] == 0.0 { continue }
+            let i = 3 * j
+            let way = clear(s, shapes, places, mut from, mut found, j, true, now[i], now[i + 1], now[i + 2])
+            if !way.any { continue }
+            now[i] += way.x
+            now[i + 1] += way.y
+            now[i + 2] += way.z
+        }
+    }
+}
+
+/// Runs the steps from `first` up to `end`, begins the cloth before the very first and presses it
+/// after the last. All that lives on between two calls lies in the `mut` arrays of the caller.
+@export("lap_run")
+@overflow(wrap)
+pub fn lap_run(
+    ring: [u32], pattern: [f64], free: [f64], skin: [f64], own: [f64], slide: [f64], lead: [f64], wefts: [u32], ends: [u32], band: [f64], limits: [f64],
+    reach: [f64], info: [f64], bent_reach: [f64], bent_info: [f64], limbs: [f64], ways: [f64], given: [f64], numbers: [f64],
+    mut now: [f64], mut old: [f64], mut speed: [f64], mut home: [f64], mut last: [f64], mut places: [f64], mut from: [f64],
+    mut found: [i32], mut touched: [i32], mut heads: [i32], mut chain: [i32],
+    first: u32, end: u32, begins: u32, ending: u32,
+) {
+    let net = Net { ring, pattern, free, skin, own, slide, lead, wefts, ends, band, limits }
+    let s = scene_of(numbers)
+    let tubes = Tubes { reach, info }
+    let bent = Tubes { reach: bent_reach, info: bent_info }
+    if begins != 0 {
+        bend(net, s, limbs, ways, if s.given { BENDS } else { 0 }, mut home, mut last, mut places, mut found)
+        for i in 0..now.len() { now[i] = if s.given { given[i] } else { home[i] } }
+    }
+    for k in first.to_u64()..end.to_u64() {
+        let falling = k >= BENDS
+        if !falling {
+            bend(net, s, limbs, ways, k + 1, mut home, mut last, mut places, mut found)
+            for i in 0..now.len() { now[i] += home[i] - last[i] }
+        }
+        for i in 0..now.len() { old[i] = now[i] }
+        let smoothing = if falling { 1.2 * (1.0 - smoothstep((k - BENDS).to_f64(), 0.6 * SMOOTHS, SMOOTHS)) } else { 0.0 }
+        if falling { fall(net, s, mut now, speed, smoothing + s.slope) }
+        hold(free, home, mut now)
+        if falling && k % 4 == 1 { unfold(net, s.close, s.cols, mut now, mut heads, mut chain) }
+        let passes: u64 = if falling { 1 } else { 4 }
+        for turn in 0..passes {
+            pull(ends, band, limits, mut now, (k + turn) & 1 == 1)
+            if (if falling { k } else { turn }) % 2 == 0 {
+                let grip = if smoothing != 0.0 { 0.05 } else { 0.5 }
+                if k + 1 > STRAIGHT { rest(net, s, bent, places, mut from, mut found, mut now, old, mut touched, falling, grip) }
+                else { rest(net, s, tubes, places, mut from, mut found, mut now, old, mut touched, falling, grip) }
+            }
+        }
+        measure(now, old, mut speed, mut touched)
+    }
+    if ending != 0 { press(net, s, bent, places, mut from, mut found, mut now, mut old) }
+}

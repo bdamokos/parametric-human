@@ -1,0 +1,7 @@
+Package {
+    name: "human-kernels"
+    src: "."
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["lap_*", "tangle_*", "shell_*", "net_*", "trunk_*", "fit_*"] }
+}
