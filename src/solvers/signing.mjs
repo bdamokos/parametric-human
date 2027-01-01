@@ -202,10 +202,12 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
         const from = way.at(0), to = way.at(1), last = b.spec?.digits ?? to;
         return { length: way.length, at: u => { const now = way.at(u), s = jerk(u); return now.map((x, i) => x + (1 - s) * (a.spec.digits[i] - from[i]) + s * (last[i] - to[i])); } };
       };
-      const skin = handSkin(skeleton, hands[role]), depth = values => overlap(skin, values).digits, deepest = ({ at }) => max(...Array.from({ length: 31 }, (_, i) => depth(at((i + 1) / 32))));
+      const skin = handSkin(skeleton, hands[role]), depth = values => overlap(skin, values).digits, looks = ({ length }) => max(32, min(128, Math.ceil(60 * length)));
+      // A finger may pass another within two degrees, so a long way is looked at more often.
+      const deepest = way => max(...Array.from({ length: looks(way) - 1 }, (_, i) => depth(way.at((i + 1) / looks(way)))));
       let way = between(wayOf(role, a, b));
       const deep = deepest(way);
-      if (deep > max(depth(way.at(0)), depth(way.at(1))) + .0008) {
+      if (deep > max(depth(way.at(0)), depth(way.at(1))) + .0005) {
         const own = between(planHandTransition(skeleton, hands[role], { ...a.shape, values: a.spec.digits }, { ...b.shape, values: Float64Array.from(way.at(1)) }, { brief: true }));
         if (deepest(own) < deep) way = own;
       }
