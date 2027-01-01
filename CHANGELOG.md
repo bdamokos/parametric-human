@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Everyday life:
+
+- A tall person bends forward behind a [shopping trolley](docs/pushing.md) and walks behind its bar, no longer with the bar at the belly.
+
 ## 0.4.0 (1 January 2027)
 
 Bodies and faces:

@@ -166,15 +166,21 @@ function standBehind({ thing, load, arms, pusher, shoulder, legLength: L, down, 
   // Stretch the arms before shortening the steps.
   const longest = far(lean, .945);
   if (room(reach) < want) reach = Math.min(longest, reach + step * (want - room(reach)));
+  // Over a bar too low for them, tall people bend forward rather than walk with it at the belly.
+  let bent = lean;
+  if (!frame && reach < .42 * L) {
+    for (let more = 10 * degree; more > .1 * degree; more /= 2) if (far(bent + more, .945) < .42 * L) bent += more;
+    reach = Math.max(reach, Math.min(.42 * L, far(bent, .945)));
+  }
   const behind = thing.wheels.fixed.z - handles.z + reach;
   // On a slope the handles tip towards the body or away from it, and the body
   // stands lower or higher than they do.
   const sunk = pitch => clamp(level(drop - reach * Math.tan(pitch)) - level(drop), -.12, .12), back = pitch => behind + (handles.y - thing.wheels.fixed.r) * Math.sin(pitch) + sunk(pitch);
   // What nearly straight arms and an upright trunk can still give when the
   // thing pulls, soft at the end.
-  const reserve = pitch => clamp(far(-degree, .965, .45, -.036 * L - reach * Math.tan(pitch)) - reach - sunk(pitch), .004, .16);
+  const reserve = pitch => clamp(far(bent - lean - degree, .965, .45, -.036 * L - reach * Math.tan(pitch)) - reach - sunk(pitch), .004, .16);
   const give = (F, pitch = 0) => { if (F > 0) return ARM.fold * F; const most = reserve(pitch); return -most * Math.tanh(-ARM.stretch * F / most); };
-  return { reach, grip, maxStep: Math.max(.24, room(reach)), press: 1 / step, behind, back, give, ...frame && { stoop: lean - light } };
+  return { reach, grip, maxStep: Math.max(.24, room(reach)), press: 1 / step, behind, back, give, ...(frame || bent > lean) && { stoop: bent - light } };
 }
 
 // The body keeps a fixed length behind the axle and so walks a little wider in
