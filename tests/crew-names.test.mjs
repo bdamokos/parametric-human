@@ -10,6 +10,8 @@ import { outsideNames } from './support/outside-names.mjs';
 const source = new URL('../src/', import.meta.url), read = url => readFile(url, 'utf8'), parsed = text => parse(text, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
 // The language itself and the clock, without what only Node or only a page has.
 const language = new Set([...runInNewContext('Object.getOwnPropertyNames(globalThis)'), 'undefined', 'setTimeout', 'clearTimeout']);
+// The compiled solvers, which kernels.mjs hands to workers itself: these functions, or all of a file.
+const compiled = { 'shared/kernels.mjs': ['kernelWork'], 'shared/kernel-solvers.mjs': null };
 const nodes = tree => [tree, ...Object.values(tree).flat().filter(child => typeof child?.type === 'string').flatMap(nodes)];
 
 // The function that a name stands for, in this file or the one it is imported from.
@@ -41,6 +43,11 @@ test('what workers are made of uses nothing from outside itself', async () => {
     if (names.length) wrong.push(`${label} uses ${names.join(', ')}`);
   };
   for (const [path, text] of files) {
+    if (path in compiled) {
+      const works = parsed(text).body.map(({ declaration }) => declaration).filter(own => own?.type === 'FunctionDeclaration' && (compiled[path]?.includes(own.id.name) ?? true));
+      assert.ok(works.length, 'no work in ' + path);
+      for (const own of works) look(path, own.id.name, own);
+    }
     if (!/from '[^']*\/crew\.mjs'/.test(text)) continue;
     const url = new URL(path, source), tree = parsed(text), name = tree.body.flatMap(({ specifiers }) => specifiers ?? []).find(({ imported }) => imported?.name === 'crewOf')?.local.name ?? 'crewOf';
     for (const { callee, arguments: given } of nodes(tree).filter(({ type, callee }) => type === 'CallExpression' && (callee.property ?? callee).name === name)) for (const work of given.slice(0, 2)) {
