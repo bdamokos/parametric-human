@@ -48,14 +48,29 @@ export function timeOf({ draws = 0, vertices = 0, fill = 0, hook = 0 }, device, 
   return draws * device.draw + vertices * device.vertex + fill * device.pixel * (pixels / 1000) ** 2 + hook * device.hook;
 }
 
+// The tables of cloth, hair and trim: a line of names, of areas, of hooks and of what
+// settling adds on the last step, then the draws and the vertices of the light mesh and
+// of every step. A number left out is that of the mesh before.
+const items = {};
+for (const [part, table] of Object.entries(costs.items)) {
+  const [ids, area, hook, fit, ...lines] = table.split('\n').map(line => line.split(','));
+  ids.forEach((id, k) => {
+    const meshes = [];
+    for (let i = 0; i < lines.length; i += 2) meshes.push([0, 1].map(j => +(lines[i + j][k] || meshes.at(-1)[j])));
+    if (fit[k]) meshes.at(-1).push(+fit[k]);
+    const [light, ...steps] = meshes;
+    items[id] = { part, area: +area[k], light, steps, hook: +hook[k] };
+  });
+}
+
 // Something that isn't in the tables, such as a garment of your own, counts as
 // the average of its kind.
 const average = part => {
-  const all = Object.values(costs.items).filter(item => item.part === part), mean = pick => all.reduce((sum, item) => sum + pick(item), 0) / all.length;
+  const all = Object.values(items).filter(item => item.part === part), mean = pick => all.reduce((sum, item) => sum + pick(item), 0) / all.length;
   const row = pick => [0, 1].map(k => mean(item => pick(item)[k]));
   return { area: mean(item => item.area), light: row(item => item.light), steps: all[0].steps.map((_, i) => row(item => item.steps[i])), hook: mean(item => item.hook) };
 };
-const averages = {}, known = (id, part) => costs.items[id] ?? (averages[part] ??= average(part));
+const averages = {}, known = (id, part) => items[id] ?? (averages[part] ??= average(part));
 
 // The work that one step of a part is likely to take. With a coarse body, the
 // whole figure is drawn with its light meshes.
