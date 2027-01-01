@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The hands of a pregnant figure go round the hips as it gets up from a squat.
+
 ## 0.4.0 (1 January 2027)
 
 Bodies and faces:
