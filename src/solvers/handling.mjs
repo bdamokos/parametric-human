@@ -7,6 +7,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { anglesOf } from '../shared/hand-model.mjs';
 import { handSkin } from '../shared/hand-contact.mjs';
+import { finish, made } from '../shared/pose-grid.mjs';
 import { clamp, DEG, ease, facing, vec } from './habit-body.mjs';
 import { reachFor } from './habit-carry.mjs';
 
@@ -56,21 +57,24 @@ export function easiest(human, { side, frame, at, grip, turns }) {
 // Look for the best place of a thing around a first guess: six numbers, the
 // place in metres from a joint and the turns about x, y and z in degrees, both in
 // the figure's directions. `cost` also gets the least so far and may stop adding up beyond that.
-export function seek(human, frame, guess, cost, { steps = [.03, .03, .03, 12, 12, 12], rounds = 4 } = {}) {
+export const seek = (...given) => finish(seeking(...given));
+// The same in short steps, for which `cost` may be a generator too.
+export function* seeking(human, frame, guess, cost, { steps = [.03, .03, .03, 12, 12, 12], rounds = 4 } = {}) {
   const joint = human.bones[frame], turn = joint.getWorldQuaternion(new Quaternion()).invert().multiply(facing(human, frame));
   const at = x => {
     const [a, b, c] = x.slice(3).map(v => v * DEG), q = new Quaternion().setFromAxisAngle(vec(0, 1, 0), b).multiply(new Quaternion().setFromAxisAngle(vec(1, 0, 0), a)).multiply(new Quaternion().setFromAxisAngle(vec(0, 0, 1), c));
     return rigid(vec(x[0], x[1], x[2]).applyQuaternion(turn), turn.clone().multiply(q));
   };
-  let x = guess.slice(), best = cost(at(x), x, Infinity);
+  let x = guess.slice(), best = yield* made(cost(at(x), x, Infinity));
   for (let round = 0, size = 1; round < rounds; size /= 2, round++) for (let again = true, n = 0; again && n < 6; n++) {
     again = false;
-    steps.forEach((step, k) => { if (step) for (const way of [step, -step]) {
+    for (const [k, step] of steps.entries()) if (step) for (const way of [step, -step]) {
+      yield;
       const next = x.slice();
       next[k] += way * size;
-      const now = cost(at(next), next, best);
+      const now = yield* made(cost(at(next), next, best));
       if (now < best - 1e-3) { best = now; x = next; again = true; break; }
-    } });
+    }
   }
   return { at: at(x), x, cost: best };
 }
@@ -90,7 +94,9 @@ export function seek(human, frame, guess, cost, { steps = [.03, .03, .03, 12, 12
 // `thing.show(matrix, t)` draws the thing.
 // `push(local)` tells how far the thing has to go to be clear of the body: `local` is
 // where it is, seen from each joint, and the answer is in the space of the chest.
-export function planHandling({ human, touch, under }, { thing, legs, holds, push, body = (_t, entry) => entry, from, to }) {
+export const planHandling = (...given) => finish(planningHandling(...given));
+// The same in short steps.
+export function* planningHandling({ human, touch, under }, { thing, legs, holds, push, body = (_t, entry) => entry, from, to }) {
   const { bones } = human, frames = [...new Set([...legs.map(leg => leg.frame), 'spine_03'])], main = legs[0].frame, plans = [];
   const stands = t => body(t, under(t)), count = Math.ceil((to - from) / STEP) + 1, samples = [], moment = i => from + i * STEP;
   const own = sides.map(side => holds.filter(hold => hold.side === side).sort((a, b) => a.from - b.from));
@@ -108,10 +114,12 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
     return { at, shares };
   };
   // The joints at every fourth step, and a smooth way for them in between.
-  const joints = human.skeleton.bones.concat(human.root), frozen = Array.from({ length: Math.ceil((count - 1) / WIDELY) + 1 }, (_, k) => {
+  const joints = human.skeleton.bones.concat(human.root), frozen = [];
+  for (let k = 0; k <= Math.ceil((count - 1) / WIDELY); k++) {
+    yield;
     human.poseJoints(stands(moment(WIDELY * k)));
-    return joints.map(({ position, quaternion, scale }) => [position.clone(), quaternion.clone(), scale.clone()]);
-  });
+    frozen.push(joints.map(({ position, quaternion, scale }) => [position.clone(), quaternion.clone(), scale.clone()]));
+  }
   const again = i => {
     joints.forEach((joint, j) => {
       smoothly(frozen, j, i / WIDELY, joint.position, joint.quaternion);
@@ -121,6 +129,7 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
   };
   // Where hands and thing are at even steps, seen from every joint that they ride on.
   for (let i = 0; i < count; i++) {
+    yield;
     again(i);
     const { at, shares } = course(moment(i)), to = bones.spine_03.matrixWorld.clone().invert();
     samples.push({ shares, local: Object.fromEntries(frames.map(name => [name, bones[name].matrixWorld.clone().invert().multiply(at)])), chest: Object.fromEntries(frames.map(name => [name, to.clone().multiply(bones[name].matrixWorld)])) });
@@ -130,12 +139,14 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
   if (push) {
     const off = samples.map(() => vec()), moved = ({ chest, local }, by) => Object.fromEntries(frames.map(name => { const own = parts(chest[name]), back = by.clone().applyQuaternion(own.q.invert()); return [name, new Matrix4().makeTranslation(back.x, back.y, back.z).multiply(local[name])]; }));
     for (let pass = 0; pass < 14; pass++) {
+      yield;
       samples.forEach((sample, i) => { const by = push(moved(sample, off[i])); if (by) off[i].add(by.multiplyScalar(Math.min(1, 8 * i / count, 8 * (count - 1 - i) / count))); });
       for (let k = 0; k < 2; k++) off.map((o, i) => i && i < count - 1 ? o.clone().multiplyScalar(2).add(off[i - 1]).add(off[i + 1]).multiplyScalar(.25) : vec()).forEach((o, i) => off[i].copy(o));
     }
     samples.forEach((sample, i) => { sample.off = off[i]; sample.local = moved(sample, off[i]); });
   }
   for (let i = 0; i < count; i++) {
+    yield;
     const t = moment(i), { local } = samples[i];
     again(i);
     const hands = {}, options = {};
@@ -143,6 +154,7 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
       const tried = [];
       // A look at every third moment is enough for a slow turn.
       if (!(i % 3)) for (const turn of hold.firm !== undefined && t < hold.from + hold.firm ? [0] : TURNS) {
+        yield;
         const { p, q } = parts(handAt(hold, local, t, turn)), { arm, cost } = reachFor(human, hold.side, 'spine_03', p, q, (turn / (hold.wide ?? WIDE)) ** 2);
         tried.push({ turn, cost, elbow: bones.spine_03.worldToLocal(arm.elbow.clone()) });
       }
@@ -167,7 +179,8 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
     return t => { let sum = 0; for (let j = -4; j <= 4; j++) sum += (5 - Math.abs(j)) * line(t + j / 24); return firm !== null && t < firm + .25 ? sum / 25 * ease(t, firm - .15, firm + .25) : sum / 25; };
   });
   const gripped = (hold, t) => (hold.free ?? hold.grip)(t, turned[holds.indexOf(hold)](t));
-  samples.forEach(({ hands, options }, i) => {
+  for (const [i, { hands, options }] of samples.entries()) {
+    yield;
     const t = moment(i);
     again(i);
     for (const k of Object.keys(options)) {
@@ -175,7 +188,7 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
       hands[k] = { elbow: bones.spine_03.worldToLocal(arm.elbow.clone()).toArray(), short: arm.positionError / human.root.scale.x, cost, arm };
     }
     delete samples[i].options;
-  });
+  }
   // An elbow that changes its mind does so slowly.
   for (const k of holds.keys()) {
     const raw = samples.map(({ hands }) => hands[k]?.elbow);
@@ -220,14 +233,14 @@ export function planHandling({ human, touch, under }, { thing, legs, holds, push
     const hand = hold.side === 'l' ? 'left' : 'right', base = { hand, using: { patch: 'index.tip', approach: hold.approach ?? .03 }, nod: null };
     const placed = t => { const { rides: _, weight: __, ...spec } = holding(hold, t); return { ...spec, way: vec(hold.way).normalize().applyQuaternion(new Quaternion(...spec.quaternion)).toArray(), hair: false, alone: true }; };
     if (hold.reach) {
-      const plan = touch.plan({ ...base, start: hold.from - hold.reach, reach: hold.reach, hold: .1, leave: 0, place: placed(hold.from) }, { pose });
+      const plan = yield* touch.planning({ ...base, start: hold.from - hold.reach, reach: hold.reach, hold: .1, leave: 0, place: placed(hold.from) }, { pose });
       plan.tracks.forEach(gently);
       plans.push({ plan, side: hold.side, first: hold.from - hold.reach, last: hold.from });
       tracks.push(...plan.tracks);
     }
     hold.ready = true;
     if (hold.leave) {
-      const plan = touch.plan({ ...base, start: hold.to - .1, reach: 0, hold: .1, leave: hold.leave, place: placed(hold.to) }, { pose });
+      const plan = yield* touch.planning({ ...base, start: hold.to - .1, reach: 0, hold: .1, leave: hold.leave, place: placed(hold.to) }, { pose });
       plan.tracks.forEach(gently);
       plans.push({ plan, side: hold.side, first: hold.to, last: hold.to + hold.leave });
       tracks.push(...plan.tracks);

@@ -18,10 +18,29 @@ export function finish(work) {
   }
 }
 
+// The same work, just as hurried, in short steps.
+export function* hurrying(work) {
+  try {
+    for (;;) {
+      const before = hurry;
+      let step;
+      hurry = true;
+      try { step = work.next(); } finally { hurry = before; }
+      if (step.done) return step.value;
+      yield;
+    }
+  } finally {
+    work.return();
+  }
+}
+
 // What a call hands back, which may take short steps to make.
 export function* made(work) {
   return typeof work?.next === 'function' ? yield* work : work;
 }
+
+// A pose in short steps, where nobody else touches the figure meanwhile.
+export const poseInSteps = ({ setPose }, entry) => made(setPose.inSteps ? setPose.inSteps(entry) : setPose(entry));
 
 // The rows of a picture, some fifty thousand texels at a time.
 export function* rows(height, visit, width = height) {

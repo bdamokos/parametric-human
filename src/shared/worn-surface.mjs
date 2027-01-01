@@ -3,6 +3,7 @@
 // points are in the space of one joint, in metres at the size of the base, so a
 // surface that travels with that joint keeps its numbers.
 import { Matrix4, Vector3 } from 'three';
+import { finish } from './pose-grid.mjs';
 import { WORKWEAR, gives, wornAs } from './worn.mjs';
 
 // What a hand meets there. Cloth and skin give, hard things do not, and hair
@@ -451,7 +452,9 @@ export function createSurfaceReader(figure) {
     space: bone => inverse.copy(figure.bones[bone].matrixWorld).invert().clone(),
     points: (mesh, into) => readPoints(read(mesh), into),
     pointAt: (mesh, ids, weight, into, target, still) => pointAt(read(mesh), ids, weight, into, target, still),
-    around(bone, centre, radius, skip = new Set(), wanted = () => true) {
+    around(...given) { return finish(this.reading(...given)); },
+    // The same in short steps.
+    * reading(bone, centre, radius, skip = new Set(), wanted = () => true) {
       figure.root.updateMatrixWorld(true);
       const into = this.space(bone), at = name => figure.bones[name] && new Vector3().setFromMatrixPosition(figure.bones[name].matrixWorld).applyMatrix4(into);
       const axes = figure.skeleton.bones.map(({ name }) => {
@@ -470,8 +473,10 @@ export function createSurfaceReader(figure) {
           for (let o = mesh.parent; o && o !== figure.root; o = o.parent) if (skip.has(o.name)) own = true;
           if (own) continue;
         }
+        yield;
         const r = read(mesh);
         readPoints(r, into);
+        yield;
         const part = region(r, kind, { centre, radius, skip, axes });
         // Scarves, hats and bags stand off the body, and there is air behind them.
         if (part) parts.push(Object.assign(part, { loose: kind === 'cloth' && !(wornAs(mesh).layer < WORKWEAR) }));

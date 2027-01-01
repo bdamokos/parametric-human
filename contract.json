@@ -2313,7 +2313,8 @@
     ],
     "./solvers/habits": [
       "HABITS",
-      "planHabit"
+      "planHabit",
+      "prepareHabit"
     ],
     "./solvers/desk-work": [
       "planDeskWork"

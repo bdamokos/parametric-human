@@ -1,6 +1,7 @@
 // Skin and soft cloth give way under a hand, and hair lies flat. A dent is found
 // once per contact, as offsets of the points around it. Drawing it only adds them.
 import { Matrix4, Vector3 } from 'three';
+import { poseInSteps } from '../shared/pose-grid.mjs';
 import { copyShape, dents, mountGeometry, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 import { upload } from '../shared/upload.mjs';
 import { found, kindOf, nearest } from '../shared/worn-surface.mjs';
@@ -366,25 +367,42 @@ export function createDents(figure) {
   // Everything that writes to the same meshes lifts the dents first.
   for (const key of [figure, ...meshes]) dents.set(key, { lift, press });
   const { setPose, dispose } = figure;
-  figure.setPose = entry => {
-    const state = setPose(entry);
+  const posed = (entry, state) => {
     if (!quiet) {
       shown = entry ?? {};
       press();
     }
     return state;
   };
+  figure.setPose = entry => posed(entry, setPose(entry));
+  if (setPose.inSteps) figure.setPose.inSteps = function* (entry) { return posed(entry, yield* setPose.inSteps(entry)); };
   figure.dispose = () => {
     for (const free of owned.splice(0)) free();
     dispose();
   };
   // Measure and plan on the surfaces as they are before a hand presses in, and
   // leave the figure as it was.
-  return { without(run) {
-    quiet = true;
-    try { return run(); } finally {
-      quiet = false;
-      figure.setPose(shown);
-    }
-  } };
+  return {
+    without(run) {
+      quiet = true;
+      try { return run(); } finally {
+        quiet = false;
+        figure.setPose(shown);
+      }
+    },
+    // The same for work in short steps.
+    * within(work) {
+      let done = false, value;
+      quiet = true;
+      try {
+        value = yield* work;
+        done = true;
+      } finally {
+        quiet = false;
+        if (!done) figure.setPose(shown);
+      }
+      yield* poseInSteps(figure, shown);
+      return value;
+    },
+  };
 }

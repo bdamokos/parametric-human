@@ -4,6 +4,7 @@
 // worn-surface.mjs. Metres at the size of the base, in the surface's space.
 import { Quaternion, Vector3 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
+import { finish } from '../shared/pose-grid.mjs';
 import { bary, closest, covered, crossed, found, inside, nearest } from '../shared/worn-surface.mjs';
 import { contacts, cornerAngle, crossCores, motion, patch, patchNormal, patchPoint, poseSkin, press, within as sits } from '../shared/hand-contact.mjs';
 
@@ -31,7 +32,9 @@ const under = ({ out, closed }, part, x, y, z) => (closed && part.kind === 'skin
 // surface, or -1 where a point of the hand meets the face in `found`. `off` is how far
 // off it is, below zero inside, and endless for a point that cannot be inside: it is well beside
 // the part, or has moved less than it was away.
-export function meet(skin, parts, at, reach, visit) {
+export const meet = (...given) => finish(meeting(...given));
+// The same in short steps.
+export function* meeting(skin, parts, at, reach, visit) {
   const P = skin.posed, { q, p: o } = at, box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   const W = skin.placed ??= new Float64Array(3 * skin.count);
   for (let i = 0; i < skin.count; i++) {
@@ -48,7 +51,9 @@ export function meet(skin, parts, at, reach, visit) {
     // A point that was far from the surface and has moved little is still far.
     let free = part.free?.get(skin);
     if (!free) (part.free ??= new Map()).set(skin, free = { at: new Float64Array(3 * skin.count), far: new Float64Array(skin.count), face: new Int32Array(skin.count).fill(-1), near: new Map() });
+    yield;
     for (let i = 0; i < skin.count; i++) {
+      if (i % 64 === 63) yield;
       const x = W[3 * i], y = W[3 * i + 1], z = W[3 * i + 2], u = x - free.at[3 * i], v = y - free.at[3 * i + 1], w = z - free.at[3 * i + 2];
       const rest = free.far[i] - reach, moved = u * u + v * v + w * w, outside = moved < free.far[i] ** 2;
       if (rest > 0 && moved < rest * rest) continue;
@@ -73,7 +78,7 @@ export function meet(skin, parts, at, reach, visit) {
       visit(part, found.gap, n, p.set(x, y, z), [[i, 1]], -1, outside || beside(B, x, y, z, .012) ? Infinity : found.gap < 0 ? found.gap : found.far);
     }
     // Points of the surface inside the hand: a rim, an ear, a nose.
-    surfaceInHand(skin, W, part, box, Math.min(reach, .003), free.near, visit);
+    yield* surfaceInHand(skin, W, part, box, Math.min(reach, .003), free.near, visit);
   }
 }
 
@@ -115,12 +120,13 @@ function encloses(W, faces, list, x, y, z) {
   }
   return sum > 0;
 }
-function surfaceInHand(skin, W, part, box, reach, last, visit) {
+function* surfaceInHand(skin, W, part, box, reach, last, visit) {
   const { points } = part, { fans, faces } = skin;
-  let cells = null;
+  let cells = null, looked = 0;
   for (const v of part.vertices) {
     const x = points[3 * v], y = points[3 * v + 1], z = points[3 * v + 2];
     if (x < box[0] - reach || y < box[1] - reach || z < box[2] - reach || x > box[3] + reach || y > box[4] + reach || z > box[5] + reach) continue;
+    if (looked++ % 64 === 0) yield;
     cells ??= handCells(skin, W);
     let best = .008 ** 2, near = -1;
     const closer = i => {

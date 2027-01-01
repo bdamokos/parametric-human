@@ -2,12 +2,14 @@
 // a look at the watch, glasses off and on, earbuds in and out, hair behind the
 // ear. A plan measures the figure once. After that it is a pure function of time.
 import { adultsOnly } from '../shared/grown.mjs';
+import { finish, made, poseInSteps } from '../shared/pose-grid.mjs';
+import { inTurn } from '../shared/spare-time.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { createTouch } from './touch.mjs';
 import { wearAll } from './habit-carry.mjs';
 import { planAdjust, planEarbud } from './habit-earbud.mjs';
 import { planGlasses } from './habit-glasses.mjs';
-import { planFold } from './handle-glasses.mjs';
+import { planningFold } from './handle-glasses.mjs';
 import { planBackpack } from './handle-bag.mjs';
 import { planFront } from './handle-front.mjs';
 import { planHeadphones } from './handle-headphones.mjs';
@@ -22,8 +24,8 @@ const KINDS = {
   watch: { hand: (human, hand) => watchHand(human, hand), plan: planWatch },
   glasses_off: { plan: (scene, options) => planGlasses(scene, { off: true, ...options }) },
   glasses_on: { plan: (scene, options) => planGlasses(scene, { off: false, ...options }) },
-  glasses_away: { options: ['to', 'pocket'], plan: (scene, options) => planFold(scene, { away: true, ...options }) },
-  glasses_out: { options: ['to', 'pocket'], plan: (scene, options) => planFold(scene, { away: false, ...options }) },
+  glasses_away: { options: ['to', 'pocket'], plan: (scene, options) => planningFold(scene, { away: true, ...options }) },
+  glasses_out: { options: ['to', 'pocket'], plan: (scene, options) => planningFold(scene, { away: false, ...options }) },
   headphones_off: { plan: (scene, { hand: _, ...options }) => planHeadphones(scene, { from: 'ears', to: 'hands', ...options }) },
   headphones_on: { plan: (scene, { hand: _, ...options }) => planHeadphones(scene, { from: 'hands', to: 'ears', ...options }) },
   headphones_down: { plan: (scene, { hand: _, ...options }) => planHeadphones(scene, { from: 'ears', to: 'neck', ...options }) },
@@ -45,7 +47,17 @@ const KINDS = {
 };
 export const HABITS = Object.keys(KINDS);
 
-export function planHabit(human, options, { pose, ...others } = {}) {
+export const planHabit = (human, options, more) => finish(planning(human, options, more));
+
+/**
+ * The same plan, made between the frames of a page for up to `budget` milliseconds
+ * at a time. The figure takes up one pose after the other meanwhile: keep it out of
+ * sight until this resolves to the plan. Rejects with the reason of `signal` when
+ * that is aborted, and the figure stands as before.
+ */
+export const prepareHabit = (human, options, { budget, signal, wait, ...more } = {}) => inTurn(planning(human, options, more), { budget, signal, wait });
+
+function* planning(human, options, { pose, ...others } = {}) {
   checkObjectOptions(others, ['pose']);
   const kind = KINDS[options?.habit];
   if (!kind) throw new RangeError(`Unknown habit ${options?.habit}. Expected one of ${HABITS.join(', ')}`);
@@ -58,11 +70,15 @@ export function planHabit(human, options, { pose, ...others } = {}) {
   if (rest.keep !== undefined && !(rest.keep >= 0)) throw new RangeError('Expected `keep` in seconds, zero or more');
   adultsOnly(human, 'Personal habits');
   const touch = createTouch(human), stands = pose ?? touch.bare(), under = typeof stands === 'function' ? stands : () => stands, before = human.state?.pose ?? {}, back = wearAll(human);
+  let done = false;
   try {
-    const plan = kind.plan({ human, touch, under }, { hand: kind.hand ? kind.hand(human, hand) : hand ?? 'right', start, ...rest });
+    yield;
+    const plan = yield* made(kind.plan({ human, touch, under }, { hand: kind.hand ? kind.hand(human, hand) : hand ?? 'right', start, ...rest }));
+    yield* poseInSteps(human, before);
+    done = true;
     return { habit, show(t) { wearAll(human); plan.ready?.(t); human.setPose(plan.pose(t)); plan.carry?.(t); }, ...plan };
   } finally {
-    human.setPose(before);
+    if (!done) human.setPose(before);
     back();
   }
 }
