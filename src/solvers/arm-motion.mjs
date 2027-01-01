@@ -20,8 +20,9 @@ const choices = 48; // elbow angles considered at each moment
 const calm = { swivel: .2, bend: .13, detour: .07, ease: .06 };
 const knot = .1; // seconds between control points
 // What a forearm that turns back from one stop to the other costs, and how many
-// times more a turn of the elbow costs on the way that avoids it.
-const rewind = 1000, patient = 3;
+// times more a turn of the elbow costs on the ways tried to avoid it. Such a way
+// is worth it where the arm turns at most this part as fast.
+const rewind = 1000, patient = [3, 10], worth = .5;
 const haste = 1; // metres a second at which a contact may push an arm
 const reachable = .1; // metres at which a live arm begins to mind the other one
 const approach = .12; // metres from which a live hand comes down on the other arm
@@ -641,15 +642,15 @@ function read(costs, angle) {
 
 // The cheapest elbow path through all moments, where turning costs as well.
 // First over whole steps of the grid, which finds the way around obstacles,
-// then as a smooth curve.
+// then as a smooth curve. Where the forearm spins on it, paths that go further
+// to avoid that come after it.
 function followElbow(track, { count, dt, controls, w }) {
-  if (!track.length) return null;
+  if (!track.length) return [null];
   const grid = 2 * Math.PI / choices, turned = track.map((b, k) => k ? drift(track[k - 1].circle, b.circle) : 0);
   // Past half a turn the same hand asks for a forearm turned the other way, and
   // the whole arm would spin back from one stop to the other. A hand that had no
   // target in between is free to come back as it likes.
   const spins = (k, i, j) => track[k].k - track[k - 1].k === 1 && Math.abs(track[k].rolls[j] - track[k - 1].rolls[i]) > Math.PI;
-  const spun = path => path.filter((j, k) => k && track[k].weight > .5 && spins(k, path[k - 1], j)).length;
   function search(lambda, price) {
     let total = Float64Array.from(track[0].costs, x => x * dt);
     const back = [];
@@ -671,40 +672,40 @@ function followElbow(track, { count, dt, controls, w }) {
     for (const from of back.reverse()) path.unshift(from[path[0]]);
     return path;
   }
-  let lambda = calm.swivel ** 2, path = search(lambda);
-  const often = spun(path);
-  if (often) {
-    const detour = search(lambda * patient, rewind);
-    if (spun(detour) < often) { path = detour; lambda *= patient; }
+  const fit = createFit(controls, 1);
+  function smooth(path, lambda) {
+    const angles = [wrap(path[0] * grid)], out = new Float64Array(controls);
+    for (let k = 1; k < path.length; k++) angles.push(angles[k - 1] + turned[k] + wrap((path[k] - path[k - 1]) * grid - turned[k]));
+    const place = k => basis(Math.min(k * dt, (controls - 3) * knot - 1e-9), w);
+    const value = k => { const i = place(k); return w[0] * out[i] + w[1] * out[i + 1] + w[2] * out[i + 2] + w[3] * out[i + 3]; };
+    function pass(goal) {
+      fit.clear();
+      for (let k = 0; k < count; k++) fit.add(place(k), w.subarray(8), 0, calm.bend ** 4 * dt);
+      track.forEach((moment, n) => {
+        const { k, weight } = moment, i = place(k), [angle, stiff] = goal(moment, n);
+        fit.add(i, w, angle, .5 * stiff * dt * (.1 + .9 * weight));
+        if (n) fit.add(i, w.subarray(4), turned[n] / ((k - track[n - 1].k) * dt), lambda * dt);
+      });
+      fit.solve(out);
+    }
+    pass((_, n) => [angles[n], 20]);
+    for (let turn = 0; turn < 12; turn++) {
+      pass(({ k, costs }) => {
+        const angle = value(k), [, slope, bend] = read(costs, angle), stiff = Math.max(1, bend);
+        return [angle - clamp(slope / stiff, -.25, .25), stiff];
+      });
+    }
+    if (track.some(m => m.bias)) {
+      const now = track.map(m => value(m.k)), up = Math.sign(track.reduce((sum, m, n) => sum + m.weight * uphill(m.circle, now[n]), 0)) || track[0].sign;
+      pass((m, n) => [now[n] + up * m.bias, 200]);
+    }
+    return out;
   }
-  const angles = [wrap(path[0] * grid)];
-  for (let k = 1; k < path.length; k++) angles.push(angles[k - 1] + turned[k] + wrap((path[k] - path[k - 1]) * grid - turned[k]));
 
-  const fit = createFit(controls, 1), out = new Float64Array(controls);
-  const place = k => basis(Math.min(k * dt, (controls - 3) * knot - 1e-9), w);
-  const value = k => { const i = place(k); return w[0] * out[i] + w[1] * out[i + 1] + w[2] * out[i + 2] + w[3] * out[i + 3]; };
-  function pass(goal) {
-    fit.clear();
-    for (let k = 0; k < count; k++) fit.add(place(k), w.subarray(8), 0, calm.bend ** 4 * dt);
-    track.forEach((moment, n) => {
-      const { k, weight } = moment, i = place(k), [angle, stiff] = goal(moment, n);
-      fit.add(i, w, angle, .5 * stiff * dt * (.1 + .9 * weight));
-      if (n) fit.add(i, w.subarray(4), turned[n] / ((k - track[n - 1].k) * dt), lambda * dt);
-    });
-    fit.solve(out);
-  }
-  pass((_, n) => [angles[n], 20]);
-  for (let turn = 0; turn < 12; turn++) {
-    pass(({ k, costs }) => {
-      const angle = value(k), [, slope, bend] = read(costs, angle), stiff = Math.max(1, bend);
-      return [angle - clamp(slope / stiff, -.25, .25), stiff];
-    });
-  }
-  if (track.some(m => m.bias)) {
-    const now = track.map(m => value(m.k)), up = Math.sign(track.reduce((sum, m, n) => sum + m.weight * uphill(m.circle, now[n]), 0)) || track[0].sign;
-    pass((m, n) => [now[n] + up * m.bias, 200]);
-  }
-  return out;
+  const plain = calm.swivel ** 2, path = search(plain), ways = [smooth(path, plain)];
+  if (path.some((j, k) => k && track[k].weight > .5 && spins(k, path[k - 1], j)))
+    for (const times of patient) ways.push(smooth(search(times * plain, rewind), times * plain));
+  return ways;
 }
 
 // Decide for each crossing of the arms on which side one passes the other: the
@@ -926,7 +927,7 @@ function* planning(skeleton, targets, { from = 0, to, pose, laid = false, step =
     if (scene.goals.at(-1)?.carried) riding.push(k);
   }
   const angles = {};
-  for (const side of sides) angles[side] = followElbow(tracks[side], { count, dt, controls, w });
+  for (const side of sides) angles[side] = yield* calmest(side);
   // An elbow whose hand goes along with the other arm waits for that one.
   if (riding.length) {
     let last = null;
@@ -938,7 +939,30 @@ function* planning(skeleton, targets, { from = 0, to, pose, laid = false, step =
       crew.aim(g, scene.axes);
       track(k, g, scene);
     }
-    for (const side of sides) angles[side] = followElbow(tracks[side].sort((a, b) => a.k - b.k), { count, dt, controls, w });
+    for (const side of sides) angles[side] = yield* calmest(side);
+  }
+
+  // A forearm need not spin if the elbow goes a longer way, but that can throw
+  // the whole arm about. So measure how far upper arm and forearm turn at most
+  // from one moment to the next.
+  function* calmest(side) {
+    const track = tracks[side].sort((a, b) => a.k - b.k), ways = followElbow(track, { count, dt, controls, w });
+    let best = ways[0], least = Infinity;
+    if (ways.length > 1) for (const way of ways) {
+      let most = 0, last = null, before = null;
+      for (const { k } of track) {
+        yield;
+        poses[k]();
+        const scene = crew.begin(asked[k]), g = scene.goals.find(g => g.side === side), { arm } = g;
+        last = { ...last, ...crew.reach({ ...scene, goals: g.carried ? scene.goals : [g] }, at({ ...angles, [side]: way }, time(k) - from), last) };
+        const now = [arm.upper, arm.lower].map(b => b.getWorldQuaternion(new Quaternion()));
+        if (before?.k === k - 1) now.forEach((turn, i) => { most = Math.max(most, turn.angleTo(before.now[i])); });
+        before = { k, now };
+      }
+      if (way === ways[0]) least = worth * most;
+      else if (most < least) [best, least] = [way, most];
+    }
+    return best;
   }
 
   // Then the poses along the elbow's path, and the detours they need.
