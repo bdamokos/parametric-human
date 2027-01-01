@@ -432,7 +432,7 @@ test('the hair over the forehead stays at its roots in a walk, and hair that sta
     physics.settle();
     for (const mesh of human.lod[0]) {
       const { strand, uv, position } = mesh.geometry.attributes;
-      if (mesh.userData.groom && strand) for (let i = 0; i < position.count; i += 3) if (picked(place(mesh, i), uv.getY(i))) points.push([mesh, i, new Box3()]);
+      if (mesh.userData.groom && strand) for (let i = 0; i < position.count; i += 3) if (picked(place(mesh, i), uv?.getY(i))) points.push([mesh, i, new Box3()]);
     }
     assert.ok(points.length > 30, id);
     for (let k = 0; k < 210; k++) {
