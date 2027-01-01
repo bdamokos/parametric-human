@@ -85,10 +85,10 @@ export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, p
     const at = i => original.subarray(3 * i, 3 * i + 3), near = [];
     for (let i = 0; i < position.count; i++) {
       const [a, b, c] = at(i), distance = Math.hypot(a - x, b - y, c - z);
-      if (distance < .32 && a * Math.sign(x) > .6 * Math.abs(x) && depth[i] < .09) near.push(i);
+      if (distance < (skin ? .32 : .24) && a * Math.sign(x) > .6 * Math.abs(x) && depth[i] < .09) near.push(i);
       const weight = (1 - MathUtils.smoothstep(distance, .17, .2)) * (1 - MathUtils.smoothstep(depth[i], .02, .06))
         * MathUtils.smoothstep(a * Math.sign(x), .6 * Math.abs(x), .8 * Math.abs(x));
-      // The hem of a longer sleeve goes with the upper arm alone, and only has to stay off the skin.
+      // Farther down the hem goes with the upper arm alone, and only has to stay off the skin.
       const hold = skin && depth[i] < .06 && a * Math.sign(x) > .8 * Math.abs(x) ? 1 - MathUtils.smoothstep(distance, .26, .3) : 0;
       if (weight || hold) { ids.push(i); amount.push(weight); held.push(weight ? 1 : hold); }
     }
@@ -102,7 +102,7 @@ export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, p
       for (let k = first; k < share.length; k++) share[k] /= sum;
       starts.push(share.length);
     }
-    return ids.length ? { ids, amount, starts, to, share, points: new Set([...to]), P: new Float64Array(3 * position.count), next: new Float64Array(3 * ids.length), clear: skin && keepOff(ids, held, starts, to, share) } : null;
+    return ids.length ? { ids, amount, starts, to, share, points: new Set([...to]), P: new Float64Array(3 * position.count), next: new Float64Array(3 * ids.length), clear: skin ? keepOff(ids, held, starts, to, share) : null } : null;
   }
   // Each point of the hem stays as far outside the skin under it as on a hanging arm,
   // 2 to 3 mm: behind a full arm the cut can lie a little inside the skin. Its
@@ -126,21 +126,27 @@ export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, p
       return MathUtils.clamp(room - q.dot(n), 0, .02);
     };
     return (P, much) => {
-      for (const [i, corner] of at) skin.getVertexPosition(i, corner);
+      // Skin that goes on beneath the sleeve is drawn thinner there. Measure from its true place.
+      const { attributes, morphAttributes, userData } = skin.geometry, place = userData.fullPosition ?? attributes.position;
+      for (const [i, corner] of at) {
+        corner.fromBufferAttribute(place, i);
+        skin.morphTargetInfluences?.forEach((share, m) => { if (share) corner.addScaledVector(q.fromBufferAttribute(morphAttributes.position[m], i), share); });
+        skin.applyBoneTransform(i, corner);
+      }
       const out = k => under[k] ? n.multiplyScalar(much * held[k] * short(under[k], P, 3 * ids[k])) : n.setScalar(0);
-      ids.forEach((_, k) => out(k).toArray(push, 3 * k));
-      ids.forEach((i, k) => {
-        for (let m = starts[k]; m < starts[k + 1]; m++) {
-          const j = order.get(to[m]);
-          if (j !== undefined) for (let c = 0; c < 3; c++) P[3 * i + c] += share[m] * push[3 * j + c];
-        }
-      });
-      ids.forEach((i, k) => out(k).toArray(push, 3 * k));
-      ids.forEach((i, k) => { for (let c = 0; c < 3; c++) P[3 * i + c] += push[3 * k + c]; });
+      for (let pass = 0; pass < 3; pass++) {
+        ids.forEach((_, k) => out(k).toArray(push, 3 * k));
+        ids.forEach((i, k) => {
+          for (let m = starts[k]; m < starts[k + 1]; m++) {
+            const j = order.get(to[m]);
+            if (j !== undefined) for (let c = 0; c < 3; c++) P[3 * i + c] += share[m] * push[3 * j + c];
+          }
+        });
+      }
     };
   }
   function evenHem({ ids, amount, starts, to, share, points, P, next, clear }, open) {
-    const o = new Float64Array(3), cut = k => original[k] + surface.added(k);
+    const o = new Float64Array(3), cut = k => original[k] + (skin ? surface.added(k) : 0);
     for (const i of points) surface.read(i, P, 3 * i);
     for (let pass = 0; pass < 3; pass++) {
       for (let n = 0; n < ids.length; n++) {
