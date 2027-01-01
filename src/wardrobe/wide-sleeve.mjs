@@ -112,8 +112,8 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
     const cols = level ? 12 : bell ? 28 : 40, rows = level ? 28 : bell ? 60 : 84, draft = clothDraft(), { index, turned, laid } = draft;
     for (const s of sides) {
       const { arm, sheet, width, fold } = s, start = draft.count, stitches = [], list = Array.from({ length: cols + 1 }, (_, i) => i / cols);
-      // More of the simple cloth round the elbow, and rows close to the edges, where the facing ends.
-      if (level) list.push(...[-.02, .02].map(at => (arm.upper - seam + at) / width));
+      // More of them round the elbow, and close to the edges, where the facing ends.
+      list.push(...(level ? [-.02, .02] : [-.045, -.032, -.019, -.006, .006, .019, .032, .045]).map(at => (arm.upper - seam + at) / width));
       if (!level) list.splice(-1, 0, 1 - .012 / width);
       const lines = edging?.lines ?? [];
       if (!level) list.push(...lines.flatMap(([from, to]) => [from - .0008, from, to, to + .0008].map(x => 1 - x / width)));
