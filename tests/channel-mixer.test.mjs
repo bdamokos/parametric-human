@@ -506,6 +506,31 @@ test('sentences in a row keep the same share of a smile', () => {
   for (let t = 1.6; t < 10; t += .05) assert.ok(Math.abs(smile(t) - .3) < .005, String(smile(t)));
 });
 
+test('the eyes of somebody who laughs stay narrow without a jump from sentence to sentence', () => {
+  const mood = { expr_smile_duchenne: 1, expr_laugh: 1, expr_lid_tighten: .3 };
+  for (const pause of [0, .3, .6]) {
+    const mixer = createChannelMixer({ layers: { speech: { undertone: .2 } } });
+    mixer.claim('speech', { channels: ['mouth'], at: 0, until: 4 });
+    mixer.claim('speech', { channels: ['mouth'], at: 4 + pause, until: 8 });
+    const lids = t => mixer.mix(t, { morphs: mood }).morphs.expr_lid_tighten;
+    for (let t = 3, last = lids(t); t < 7; t += .001) {
+      const now = lids(t);
+      assert.ok(Math.abs(now - last) < .005, `${last} to ${now} at ${t} s, ${pause} s between the sentences`);
+      assert.ok(now > .29 && now < .7, String(now));
+      last = now;
+    }
+  }
+});
+
+test('whoever owns the eyelids opens them over the words of somebody who laughs', () => {
+  const mixer = createChannelMixer({ layers: { speech: { undertone: .2 }, task: { priority: 2 } } });
+  mixer.claim('speech', { channels: ['mouth'], at: 0, until: 9 });
+  mixer.claim('task', { channels: ['eyelids'], at: 4, until: 9 });
+  const lids = t => mixer.mix(t, { morphs: { expr_smile_duchenne: 1, expr_laugh: 1 } }, { task: {} }).morphs.expr_lid_tighten;
+  assert.ok(lids(3.9) > .2, String(lids(3.9)));
+  assert.ok(lids(6) < 1e-9, String(lids(6)));
+});
+
 test('a layer that changes its mode replays as it played', () => {
   const mixer = createChannelMixer({ layers: { a: {} } }), frames = { a: { joints: { head: { yaw: 10 } } } };
   mixer.claim('a', { channels: ['head'], at: 0, until: 2 });

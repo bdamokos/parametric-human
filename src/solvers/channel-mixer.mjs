@@ -214,6 +214,8 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
   const headKnown = !aims.head.weight, mood = { ...morphs };
   const names = kind => new Set([pose, ...steps.map(step => step.frame)].flatMap(entry => Object.keys(entry[kind] ?? {})));
   const targets = names('morphs'), limbs = names('joints');
+  // How broadly the mood smiles, and how far the eyelids are still its own above the words.
+  let smiles = 0, lids = 1;
 
   for (const { frame, mode, weight, undertone = 0 } of steps) {
     const adds = mode === 'add', above = frame.joints ?? {};
@@ -232,10 +234,9 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       morphs[name] = adds ? Math.min(1, below + w * value) : mix(below, value + through, w);
       if (!undertone) mood[name] = adds ? Math.min(1, (mood[name] ?? 0) + w * value) : mix(mood[name] ?? 0, value, w);
     }
-    // The cheeks of a broad smile and a laugh squeeze the eyes, and words do not open them.
-    if (undertone && broad && !adds && weight('expr_smile_duchenne', 'mouth')) {
-      const lost = squeezes.reduce((sum, name) => sum + Math.max(0, (mood[name] ?? 0) - (morphs[name] ?? 0)), 0);
-      morphs.expr_lid_tighten = Math.min(1, (morphs.expr_lid_tighten ?? 0) + SQUEEZE * broad * lost);
+    if (!adds) {
+      if (undertone && weight('expr_smile_duchenne', 'mouth')) smiles = broad;
+      else if (smiles) lids *= 1 - weight('expr_lid_tighten', regionOf('expr_lid_tighten'));
     }
     const spoken = weight('tongue', 'mouth');
     if (spoken && (tongue || frame.tongue)) tongue = (adds ? addControls : mixControls)(tongue, frame.tongue, spoken);
@@ -333,6 +334,9 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
     }
   }
 
+  // The cheeks of a broad smile and a laugh squeeze the eyes, and words do not open them. Counted
+  // once, however many sentences overlap.
+  if (smiles) morphs.expr_lid_tighten = (morphs.expr_lid_tighten ?? 0) + SQUEEZE * smiles * lids * squeezes.reduce((sum, name) => sum + Math.max(0, (mood[name] ?? 0) - (morphs[name] ?? 0)), 0);
   for (const name in morphs) morphs[name] = clamp(morphs[name], 0, 1);
   if (mouth) out.mouth = { side: clamp(mouth.side ?? 0, -6, 6), swallow: clamp(mouth.swallow ?? 0, 0, 1) };
   if (tongue) out.tongue = Object.fromEntries(Object.entries(tongue).map(([name, value]) => [name, clamp(value, 0, 1)]));
