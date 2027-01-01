@@ -4,8 +4,6 @@
 // the same surface. The hair on the head itself sways on two springs.
 import { resolveGravity } from './gravity.mjs';
 import { Bone, BufferGeometry, Float32BufferAttribute, Matrix4, Quaternion, Skeleton, Uint16BufferAttribute, Vector3 } from 'three';
-import { contract } from '../contract.mjs';
-import { fittedPositions } from '../garment.mjs';
 import { asCut } from '../shared/cloth.mjs';
 import { hang as hung } from '../shared/arm-clearance.mjs';
 import { hairMotion } from '../shared/hair-motion.mjs';
@@ -305,7 +303,7 @@ const holding = ({ centre, radii, cover }) => {
 // hair that lies on it must not count as hair that stands off. The map runs outwards from the crown.
 const recent = new WeakMap();
 function skinUnder(figure, centre, radii) {
-  const size = 40, skin = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
+  const size = 40, skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
   let map = recent.get(skin);
   const p = new Vector3(), out = d => Math.hypot(d.x / radii.x, d.y / radii.y, d.z / radii.z) || 1;
   const cell = d => {
@@ -313,9 +311,9 @@ function skinUnder(figure, centre, radii) {
     return [(r * d.x + .5) * (size - 1), (r * d.z + .5) * (size - 1)];
   };
   if (!map) {
-    const points = fittedPositions(skin), found = new Float32Array(size * size);
-    for (let i = 0; i < points.length; i += 3) {
-      const far = out(p.fromArray(points, i).sub(centre));
+    const { count } = skin.geometry.attributes.position, found = new Float32Array(size * size);
+    for (let i = 0; i < count; i++) {
+      const far = out(unposed(skin, i, p).sub(centre));
       if (far > 1.6) continue;
       const [x, z] = cell(p).map(Math.round), k = x + size * z;
       found[k] = Math.max(found[k], far);
