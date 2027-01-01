@@ -87,7 +87,7 @@ function consonantShape({ lips, tongue, teeth = 0, high = 0, round = 0, back = 0
   else if (tongue === 'alveolar') shape.lips = [0, .35, .26, 0, .4];
   else if (round) shape.lips = teeth ? [0, .2, .4, .25, .6] : [0, .1, .05, .05, .6];
   // r and sh round a little and hardly come forward, unless spoken with care; ʷ does both.
-  if (round) shape.round = [...mix([.35 * round * round, .5 * round, teeth ? 0 : .6 * round], [.8 * round, .7 * round, teeth ? 0 : .5 * round], careful + (1 - careful) * EVERYDAY), .85];
+  if (round) shape.round = [...mix([(teeth ? .28 : .35) * round * round, .5 * round, teeth ? 0 : .6 * round], [(teeth ? .65 : .8) * round, .7 * round, teeth ? 0 : .5 * round], careful + (1 - careful) * EVERYDAY), .85];
   // People let go of the rounding between two rounded vowels, or a hiss would sit in a hole.
   else if (tongue === 'sibilant') shape.round = [0, 0, 0, .3];
   if (back || lift) shape.body = [0, back, lift, .6];
