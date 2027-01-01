@@ -25,7 +25,7 @@ function start(source, heard, failed) {
   const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' })), worker = new Worker(url);
   worker.onmessage = ({ data }) => heard(data);
   worker.onerror = event => { event.preventDefault?.(); failed(event); };
-  worker.onmessageerror = () => failed();
+  worker.onmessageerror = failed;
   return { post(data) { worker.postMessage(data); }, rest() {}, stop() { worker.terminate(); URL.revokeObjectURL(url); } };
 }
 
@@ -43,7 +43,7 @@ function dismiss(member) {
 // message, most likely from a bundler that changed the function: nobody would notice, as the
 // shapes are right and only late. A page that allows no workers gives none.
 function fail(kind, message) {
-  if (message && works[kind].able) console.warn(`A worker of parametric-human failed: ${message}. The page does the work itself, which takes longer. Keep your bundler from adding helpers or coverage counters to this package.`);
+  if (message && works[kind].able) console.warn(`parametric-human: a worker failed (${message}). The page does its work, which takes longer. Keep your bundler from changing these functions.`);
   works[kind].able = false;
   for (const job of queue.filter(job => job.kind === kind)) {
     queue.splice(queue.indexOf(job), 1);
