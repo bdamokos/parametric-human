@@ -3,6 +3,7 @@ import { RAMP } from '../body-fat/sitting.mjs';
 import { lapShapes, seatedExtras } from '../shared/seated.mjs';
 import { shader } from '../shared/shade-again.mjs';
 import { fitCuffs } from './pants-break.mjs';
+import { turnedLegs } from './pants-turn.mjs';
 import { evenBand, groinOf, kneeLine, onThigh, ROUND, roundHip, sideOf, thighFrames } from './pants-seat.mjs';
 
 const { abs, max, min } = Math;
@@ -252,6 +253,9 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
   let shadeAll = shader(geometry, folds);
   const skin = poser(mesh, bends), bendsOf = jointBends(mesh.skeleton, legs), framesOf = thighFrames(mesh.skeleton, legs), p = new Vector3(), start = new Vector3(), moved = new Vector3(), place = new Vector3(), ahead = new Vector3(), above = new Vector3();
   const seat = seatedExtras.seatOf?.(mesh, legs, poser), drawn = [];
+  // Shaded apart, as most poses turn no thigh.
+  const turned = turnedLegs(mesh, fit, stitches, ids => poser(mesh, ids)), wrung = () => shader(geometry, [...new Set([...folds, ...pressing, ...turned.ids])]);
+  let shadeTurned = null;
   let active = false, settled = false, raised = 0;
   function update() {
     if (!active) return;
@@ -304,11 +308,12 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
       position.needsUpdate = true;
       yield;
     }
-    const bends = bendsOf(), taut = tighten(bends.flex), lifted = loose?.apply();
-    if (taut || lifted) active = position.needsUpdate = true;
+    const bends = bendsOf(), turns = turned.apply(bends.toPelvis), taut = tighten(bends.flex), lifted = loose?.apply();
+    if (taut || lifted || turns) active = position.needsUpdate = true;
     const folds = bendAll(bends);
     yield;
-    if (folds) shadeAll();
+    if (turns) (shadeTurned ??= wrung())();
+    else if (folds) shadeAll();
     else if (taut || lifted) shadeLegs();
     else shadeCuffs?.();
     if (settled) seat.shade();
@@ -318,8 +323,8 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
   // shading.
   function sit() {
     update();
-    const bends = bendsOf();
-    if (tighten(bends.flex)) active = position.needsUpdate = true;
+    const bends = bendsOf(), turns = turned.apply(bends.toPelvis);
+    if (tighten(bends.flex) || turns) active = position.needsUpdate = true;
     bendAll(bends);
   }
   // The cut of these trousers for both legs raised and bent alike, with the

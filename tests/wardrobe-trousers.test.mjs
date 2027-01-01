@@ -52,6 +52,37 @@ test('tailored flies change sides, jeans keep a left lap and the two legs break 
   }
 });
 
+// The wide cut at the top of a leg went round with the thigh. It stood out by up to 40 mm in front of
+// the hips and at both sides when the feet pointed outwards, most of all late in a pregnancy.
+test('trousers keep their outline round the hips when the thighs turn out or in', () => {
+  const both = (joint, value) => ({ [joint + '_l']: value, [joint + '_r']: value }), v = new Vector3();
+  for (const id of ['jeans', 'pleated_trousers', 'joggers']) {
+    const figure = assembleHuman(syntheticHuman(), { wardrobe: [id] });
+    const mesh = figure.lod[0].find(({ material }) => material.name === 'Garment_bottom');
+    // How far the cloth reaches forward and outwards from the hip joint, by height in steps of 2 cm.
+    const outline = twist => {
+      figure.setPose({ joints: both('hip', { raise: 2, abduct: 15, twist }) });
+      figure.root.updateMatrixWorld(true);
+      const hip = figure.bones.thigh_l.getWorldPosition(new Vector3()), front = Array(13).fill(0), side = Array(13).fill(0);
+      for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+        mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).sub(hip);
+        const row = Math.round(-v.y / .02) + 3;
+        if (v.x < -hip.x || !(row in front)) continue;
+        front[row] = Math.max(front[row], v.z);
+        side[row] = Math.max(side[row], v.x);
+      }
+      return { front, side };
+    };
+    try {
+      const plain = outline(0);
+      for (const twist of [-35, 20, 40]) for (const [name, rows] of Object.entries(outline(twist))) rows.forEach((reach, row) => {
+        const out = Math.round(1000 * (reach - plain[name][row]));
+        assert.ok(out < 12, `${id}, thighs turned by ${twist} degrees: ${out} mm further out at the ${name}, ${2 * row - 6} cm below the hip joint`);
+      });
+    } finally { figure.dispose(); }
+  }
+});
+
 // Follow the connected cloth, leaving separate pocket facings, buttons
 // and stitching out of the edge count. An unsewn fork adds a fourth rim.
 function openings({ index, attributes: { position } }) {
