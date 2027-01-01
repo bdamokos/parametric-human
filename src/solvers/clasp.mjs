@@ -4,6 +4,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { DIGITS, FINGERS, anglesOf, handModel } from '../shared/hand-model.mjs';
+import { leadingJoint } from '../shared/leading-joint.mjs';
 import { coverOf, unposed } from '../shared/own-geometry.mjs';
 
 const { clamp, lerp } = MathUtils;
@@ -20,14 +21,12 @@ export function solid(figure, side) {
     const next = chain[i + 1]?.bindP;
     links[name + '_' + s] = { from: model.bind[name].p, to: next ?? null, bone, reach: 0, radii: [] };
   });
-  const p = v(), q = v();
+  const p = v(), q = v(), leading = leadingJoint(skeleton.bones);
   for (const mesh of figure.lod[0]) {
     if (mesh.material.name !== 'Human_skin') continue;
     const { skinIndex, skinWeight } = coverOf(mesh.geometry);
     for (let i = 0; i < skinIndex.count; i++) {
-      let main = 0;
-      for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, main)) main = j;
-      const name = bones.get(skinIndex.getComponent(i, main))?.replace('_half_', '_');
+      const name = bones.get(leading(skinIndex, skinWeight, i))?.replace('_half_', '_');
       const link = links[name];
       if (!link && name !== 'hand_' + s) continue;
       // The build and age of a person are morphs, so read the skin with them but without the pose.
