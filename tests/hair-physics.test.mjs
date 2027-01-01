@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Box3, Matrix4, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { HAIR_STRUCTURES, createChainSolver, createHairPhysics, extractHairColliders } from 'parametric-human/solvers';
+import { HAIR_STRUCTURES, createChainSolver, createHairPhysics, evaluateLocomotionPose, extractHairColliders, planFootsteps } from 'parametric-human/solvers';
 import { createHairSurface } from 'parametric-human/solvers/hair-physics';
 import { hairCatalog } from '../src/hair.mjs';
 import { hairMotion } from '../src/shared/hair-motion.mjs';
@@ -419,3 +419,35 @@ for (const [k, file] of files.entries()) {
     }
   });
 }
+
+test('the hair over the forehead stays at its roots in a walk, and hair that stands off bounces', { skip: !files.includes('female_base.glb') }, async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  // How far, in metres, points of the hair wander over the head in two seconds of walking.
+  const wander = (id, picked) => {
+    const human = assembleHuman(base, { level: 'live', hair: { id } }), route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 6 } }), physics = createHairPhysics(human);
+    const { head } = human.bones, back = new Matrix4(), p = new Vector3(), points = [];
+    const place = (mesh, i) => mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(back);
+    const at = t => { evaluateLocomotionPose(human.skeleton, route, t); human.root.updateMatrixWorld(true); back.copy(head.matrixWorld).invert(); };
+    at(0);
+    physics.settle();
+    for (const mesh of human.lod[0]) {
+      const { strand, uv, position } = mesh.geometry.attributes;
+      if (mesh.userData.groom && strand) for (let i = 0; i < position.count; i += 3) if (picked(place(mesh, i), uv.getY(i))) points.push([mesh, i, new Box3()]);
+    }
+    assert.ok(points.length > 30, id);
+    for (let k = 0; k < 210; k++) {
+      at(k / 60);
+      physics.step(1 / 60);
+      if (k > 90 && k % 5 === 0) for (const [mesh, i, box] of points) box.expandByPoint(place(mesh, i));
+    }
+    const far = points.map(([, , box]) => box.getSize(p).length()).sort((a, b) => a - b);
+    physics.dispose();
+    human.dispose();
+    return far;
+  };
+  for (const id of ['long_straight', 'bob', 'short']) {
+    const far = wander(id, ({ y, z }, along) => z > .06 && y > .08 && (along < .001 || along > .999));
+    assert.ok(far[Math.floor(.9 * far.length)] < .005, `${id}: ${far[Math.floor(.9 * far.length)]}`);
+  }
+  assert.ok(wander('afro', ({ y }) => y > .2).at(-1) > .004);
+});
