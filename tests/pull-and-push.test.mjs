@@ -190,6 +190,14 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
           was[name] = now;
         }
       }
+      // An arm that the body pulls straight after the hand has let go: its elbow snapped into line at up to 7 m/s.
+      let last = null;
+      if (opens === 'pull') for (let time = release; time < release + .25; time += 1 / 240) {
+        evaluateDoorForce(human, load, time);
+        const now = at(bones['lowerarm_' + plan.hand[0]]), step = last ? now.distanceTo(last) : 0;
+        assert.ok(step < .0125, `the elbow snaps straight with ${(240 * step).toFixed(1)} m/s at ${time.toFixed(2)} s`);
+        last = now;
+      }
     }
   });
 
@@ -203,6 +211,25 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
       const off = free.distanceTo(at(hand));
       assert.ok(off < .003, `the hand is ${(1e3 * off).toFixed(0)} mm off the handle at ${time.toFixed(2)}`);
     }
+  });
+
+  await t.test('a door with a measured moment', () => {
+    // A moment that is taken for a force, counted twice or read at another angle.
+    const plan = planDoor(human, { door: { width: .9, opens: 'pull', handle: { type: 'pull_bar' } } }), ask = options => planDoorForce(human, plan, { mass: 5, ...options });
+    const load = ask({ moment: 30 }), { events: e } = load, hinge = new Vector3().setFromMatrixPosition(frameOf(plan.spec).multiply(leafIn(plan.spec, 0)));
+    for (const time of times(e.open + .1, e.release - .4, 6)) {
+      show(s => evaluateDoorForce(human, load, s))(time);
+      const hand = at(bones['hand_' + plan.hand[0]]), arm = Math.hypot(hand.x - hinge.x, hand.z - hinge.z), { normal } = sampleDoorForce(load, time);
+      // 40 N at 0.75 m, and a little for a leaf of 5 kg that has to be set in motion.
+      assert.ok(Math.abs(normal * arm / .75 - 40) < 3, `${normal.toFixed(1)} N at ${arm.toFixed(2)} m are not 30 N·m`);
+    }
+    assert.ok(load.moment > 29.9 && load.moment < 33, `the hardest moment is ${load.moment.toFixed(1)} N·m`);
+    const seal = ask({ moment: angle => angle < 2 ? 60 : 12 }), later = seal.events.release - .4;
+    assert.ok(seal.door(later).angle > 20 && Math.abs(sampleDoorForce(seal, later).moment - 12) < 3, 'the seal still holds an open door');
+    assert.ok(seal.peak > 1.5 * load.peak, 'nobody has to break the seal');
+    assert.throws(() => ask({ moment: 600 }), /shoes slip/);
+    for (const moment of [-1, NaN, '30', angle => angle > 50 ? NaN : 5]) assert.throws(() => ask({ moment }), /0 to 1000 N·m/);
+    assert.throws(() => ask({ moment: 30, closer: 2 }), TypeError);
   });
 
   await t.test('a box, rested and tired', () => {

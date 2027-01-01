@@ -59,18 +59,17 @@ function moveBody(human, move, plan) {
   pelvis.position.copy(pelvis.parent.worldToLocal(hips));
   pelvis.updateWorldMatrix(true, true);
   if (angle) turn(pelvis, angle);
-  // Turning back over a long catch step can put the standing ankle out of
-  // reach. Let the hips yield before solving either knee.
-  if (move.part === 'front') {
-    let lower = 0;
-    for (const side of sides) {
-      const leg = rig[side], span = at(leg.hip.b).sub(feet[side].ankle), reach = .9999 * (leg.a + leg.b);
-      lower = Math.max(lower, span.y - Math.sqrt(Math.max(0, reach ** 2 - span.x ** 2 - span.z ** 2)));
-    }
-    if (lower > 0) {
-      pelvis.position.copy(pelvis.parent.worldToLocal(at(pelvis).addScaledVector(up, -lower)));
-      pelvis.updateWorldMatrix(true, true);
-    }
+  // Turning back over a long catch step, or hips that go along with a look past
+  // the line, can put an ankle out of reach. Let the hips yield before solving
+  // either knee.
+  let lower = 0;
+  for (const side of sides) {
+    const leg = rig[side], span = at(leg.hip.b).sub(feet[side].ankle), reach = .9999 * (leg.a + leg.b);
+    lower = Math.max(lower, span.y - Math.sqrt(Math.max(0, reach ** 2 - span.x ** 2 - span.z ** 2)));
+  }
+  if (lower > 0) {
+    pelvis.position.copy(pelvis.parent.worldToLocal(at(pelvis).addScaledVector(up, -lower)));
+    pelvis.updateWorldMatrix(true, true);
   }
   // About the left, a trunk that leans forward turns the way `turn` calls negative.
   for (const name of spine) {

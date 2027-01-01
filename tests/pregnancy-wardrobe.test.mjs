@@ -240,6 +240,35 @@ test('plain trousers and shorts lie on the seat and the thighs below a belly', {
   }
 });
 
+// How far a mesh reaches to the side at some heights over the hip joint, in cm.
+function widths(human, material, heights) {
+  const hip = human.bones.thigh_l.getWorldPosition(new Vector3()).y, out = heights.map(() => 0);
+  for (const mesh of human.lod[0].filter(mesh => mesh.material.name === material)) {
+    const p = fittedPositions(mesh), arm = armTest(human, mesh), index = (mesh.geometry.userData.fullIndex ?? mesh.geometry.index).array;
+    for (let k = 0; k < index.length; k++) {
+      const i = index[k], j = index[k % 3 === 2 ? k - 2 : k + 1], a = p[3 * i + 1] - hip, b = p[3 * j + 1] - hip;
+      if (a === b || arm(i) || arm(j)) continue;
+      heights.forEach((cm, n) => {
+        const t = (cm / 100 - a) / (b - a);
+        if (t >= 0 && t <= 1) out[n] = max(out[n], 100 * abs(p[3 * i] + t * (p[3 * j] - p[3 * i])));
+      });
+    }
+  }
+  return out;
+}
+
+// The room for a belly used to run on round the hips, and the trousers bulged there below the hem.
+for (const build of ['lean', 'soft']) test(`trousers follow the hips and the legs beside a belly, ${build}`, { skip: !folder && 'Set HUMAN_BASES' }, async t => {
+  const base = await loadHuman(join(folder, 'female_base.glb')), heights = [2, 0, -2, -4, -8, -12, -30, -60];
+  const room = pregnancy => {
+    const human = assembleHuman(base, { ...light, build, pregnancy, wardrobe: ['long_sleeve', 'jeans'] }), skin = widths(human, contract.asset.materials.skin, heights);
+    return widths(human, 'Garment_bottom', heights).map((wide, n) => wide - skin[n]);
+  };
+  const without = room(0), late = room(36);
+  t.diagnostic(late.map((cm, n) => `${heights[n]}: ${without[n].toFixed(1)} and ${cm.toFixed(1)}`).join(', '));
+  late.forEach((cm, n) => assert.ok(cm < without[n] + .9, `the trousers stand ${cm.toFixed(1)} cm off the skin ${heights[n]} cm over the hip joint, ${without[n].toFixed(1)} cm without a belly`));
+});
+
 test('each kind of garment knows its own ways to be worn', () => {
   const base = syntheticHuman(), wear = (id, maternity, pregnancy = 0) => assembleHuman(base, { ...light, pregnancy, wardrobe: [{ id, maternity }] }).dispose();
   for (const [id, good, bad] of [['jeans', 'under_bump', 'open'], ['trousers', 'over_bump', 'ruched'], ['pencil_skirt', 'over_bump', 'empire'], ['basic_top', 'ruched', 'over_bump'],

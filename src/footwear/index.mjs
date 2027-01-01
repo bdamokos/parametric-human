@@ -57,7 +57,7 @@ function pattern(spec, decorate) {
       if (build.cords.length) motionPanel(figure, mesh, 'cords', build.cords);
       yield;
       const bend = simple ? null : shoeBend(figure, mesh, build.parts, { ...spec, pliable: build.pliable(), loose: build.loose() });
-      mesh.userData.stiff = simple;
+      Object.assign(mesh.userData, { stiff: simple, firm: spec.firm });
       yield;
       const restore = figure.lod.map(meshes => {
         const mesh = skin(meshes), fitted = mesh === body ? points : fittedPositions(mesh);
@@ -72,7 +72,7 @@ function pattern(spec, decorate) {
 export { pattern };
 
 export const oxfordShoes = pattern({
-  weave: 'calfskin', polished: true, leather: { depth: .0034, width: .88, ridge: .0018 },
+  weave: 'calfskin', polished: true, leather: { depth: .0028, width: 1.32, ridge: .0014 },
   color: '#131519', trim: '#1e1e21', thread: .021,
   sole: '#231e1f', rubber: '#141315', welt: '#30292a',
   toe: .32, length: .024, ease: .0065, waist: .010, spring: .006, depth: .008,
@@ -116,7 +116,7 @@ export const footwear = includePatterns({
     cut: [.017, .026, .016], padding: .012, roll: .0034, shaft: .23,
   }, chelsea),
   hiking_boot: pattern({
-    foam: .0026, leather: { depth: .0026, width: 1.25, ridge: .0012 },
+    firm: true, foam: .0026, leather: { depth: .0026, width: 1.25, ridge: .0012 },
     style: 'trail', weave: 'suede', color: '#936243', trim: '#e39843', sole: '#574942', rubber: '#282727',
     toe: .81, ease: .013, waist: .004, spring: .014, depth: .029, lug: .006,
     cut: [.018, .027, .017], padding: .016, roll: .007, shaft: .20, dip: .011,

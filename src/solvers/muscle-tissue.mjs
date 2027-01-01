@@ -289,6 +289,28 @@ export function sampleMuscleTension(skeleton, options = {}) {
     headPitchRad = Math.atan2(-fwd.y, Math.hypot(fwd.x, fwd.z));
   }
 
+  const pelvis = worldPos('pelvis'), chest = worldPos('spine_03');
+  const legWork = s => {
+    const [hip, knee, ankle, ball] = ['thigh_', 'calf_', 'foot_', 'ball_'].map(name => worldPos(name + s));
+    if (!hip || !knee || !ankle) return { kneeFlexDeg: 0, heelLift: 0, bent: 0, standing: 1 };
+    const thigh = knee.clone().sub(hip), shin = ankle.clone().sub(knee), kneeFlexDeg = thigh.angleTo(shin) * RAD;
+    // Nobody who lies stands on a leg, also not with the knees up.
+    const upright = smoothstep(-shin.y / shin.length(), 0.2, 0.5) * (1 - smoothstep(thigh.y / thigh.length(), 0.4, 0.7));
+    // A thigh that works is bent against the trunk too. That of a leg that swings hardly is.
+    const trunk = pelvis && chest ? chest.clone().sub(pelvis) : Y_AXIS;
+    const bent = smoothstep(180 - thigh.angleTo(trunk) * RAD, 30, 60);
+    // On a chair the feet are farther before the hips than in the deepest squat.
+    const ahead = Math.hypot(ankle.x - hip.x, ankle.z - hip.z) / (thigh.length() + shin.length());
+    // How much steeper the foot stands on its ball than at rest. The leg that has left the floor bends its knee.
+    let heelLift = 0;
+    if (ball) {
+      const steep = foot => Math.asin(clamp(-foot.y / foot.length(), -1, 1)) * RAD;
+      const rest = bindPosOf(skeleton, index, 'ball_' + s).sub(bindPosOf(skeleton, index, 'foot_' + s));
+      heelLift = smoothstep(steep(ball.sub(ankle)) - steep(rest), 5, 30) * (1 - smoothstep(kneeFlexDeg, 35, 55)) * upright;
+    }
+    return { kneeFlexDeg, heelLift, bent, standing: upright * (1 - bent * smoothstep(ahead, 0.38, 0.46)) };
+  };
+
   const out = { scale: definitionScale, left: {}, right: {} };
   for (const [s, sign, sideName] of SIDES) {
     const load = readSideValue(opts.load, sideName, 0);
@@ -300,10 +322,6 @@ export function sampleMuscleTension(skeleton, options = {}) {
     const shoulder = worldPos('upperarm_' + s);
     const elbow = worldPos('lowerarm_' + s);
     const wrist = worldPos('hand_' + s);
-    const hip = worldPos('thigh_' + s);
-    const knee = worldPos('calf_' + s);
-    const ankle = worldPos('foot_' + s);
-    const toe = worldPos('ball_' + s) ?? worldPos('toe_' + s);
 
     // Elbow flexion angle (0 straight .. ~145 deg flexed).
     let elbowFlexDeg = 0;
@@ -321,23 +339,9 @@ export function sampleMuscleTension(skeleton, options = {}) {
       } catch { /* ignore if partial rig */ }
     }
 
-    // Knee flexion & ankle plantarflexion (heel raise).
-    let kneeFlexDeg = 0;
-    let plantarDeg = 0;
-    let hipFlexDeg = 0;
-    if (hip && knee && ankle) {
-      const thighDir = knee.clone().sub(hip).normalize();
-      const shinDir = ankle.clone().sub(knee).normalize();
-      kneeFlexDeg = thighDir.angleTo(shinDir) * RAD;
-      hipFlexDeg = Math.acos(clamp(-thighDir.y, -1, 1)) * RAD;
-      if (toe) {
-        const footDir = toe.clone().sub(ankle).normalize();
-        // Neutral standing foot is ~90 deg to shin; plantarflexion opens that angle > 95 deg.
-        plantarDeg = Math.max(0, shinDir.angleTo(footDir) * RAD - 95);
-      }
-    }
-
-    const standingLegLoad = seated ? 0 : (1 - smoothstep(hipFlexDeg, 78, 95));
+    // What the leg carries, from its pose alone.
+    const { kneeFlexDeg, heelLift, bent, standing } = legWork(s);
+    const standingLegLoad = seated ? 0 : standing;
 
     // 1. Biceps: activates with elbow flexion + load + slight supination synergy.
     const flexFactor = smoothstep(elbowFlexDeg, 18, 95) * (1 - 0.15 * smoothstep(elbowFlexDeg, 130, 150));
@@ -365,11 +369,12 @@ export function sampleMuscleTension(skeleton, options = {}) {
     const autoNeck = clamp(0.8 * contraYaw + neckStrain, 0, 1);
 
     // 7. Quadriceps: standing/squat/stair knee flexion + load (attenuated when seated).
-    const squatFactor = smoothstep(kneeFlexDeg, 14, 72) * standingLegLoad;
+    // Under a load that the caller names, a bent knee is enough.
+    const squatFactor = smoothstep(kneeFlexDeg, 14, 72) * standingLegLoad * lerp(bent, 1, load);
     const autoQuads = clamp(squatFactor * (0.45 + 0.55 * Math.max(load, 0.35)), 0, 1);
 
-    // 8. Gastrocnemius (calf): tip-toe heel raise / plantarflexion + stair/load stance.
-    const toeFactor = Math.max(heelRaiseInput, smoothstep(plantarDeg, 6, 36));
+    // 8. Gastrocnemius (calf): heel off the floor + stair/load stance.
+    const toeFactor = Math.max(heelRaiseInput, heelLift);
     const autoCalf = clamp(0.85 * toeFactor + 0.35 * squatFactor * (0.4 + 0.6 * load) + 0.22 * standingLegLoad * load, 0, 1);
 
     const auto = {

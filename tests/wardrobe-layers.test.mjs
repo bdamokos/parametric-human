@@ -382,7 +382,7 @@ for (const file of folder ? await readdir(folder) : []) {
         assert.ok(feet.length && skin);
         const hem = cloth.filter(v => v.d > fit.length - .02);
         const p = new Vector3();
-        for (const r of [25, 45, 55]) {
+        for (const r of [25, 45, 55, 60]) {
           figure.setPose(stride(r));
           const fitted = mesh.geometry.attributes.position.array.slice();
           motion.settle();

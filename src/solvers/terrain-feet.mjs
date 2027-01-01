@@ -3,7 +3,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { drapes } from '../shared/cloth.mjs';
 import { isAdult } from '../shared/grown.mjs';
-import { rollPoint, toesUnder } from '../shared/sole-profile.mjs';
+import { rollPoint } from '../shared/sole-profile.mjs';
 import { clamp, smooth } from './footstep-plan.mjs';
 import { X, rotation } from './locomotion-rig.mjs';
 import { readGround, restSole, tilt } from './ground.mjs';
@@ -70,7 +70,7 @@ const up = new Vector3(0, 1, 0);
 // Where the ankle goes for a foot at { x, z, yaw } that has rolled by `pitch`
 // (radians, negative on the ball) and stands `lift` metres above its rest.
 // `load` from 0 to 1 is how much of the body it has carried so far.
-export function layFoot(leg, ground, rest, { x, z, yaw, pitch = 0, lift = 0, load = 1, toeBend = pitch < 0 ? toesUnder(-pitch) : 0 }) {
+export function layFoot(leg, ground, rest, { x, z, yaw, pitch = 0, lift = 0, load = 1, toeBend = pitch < 0 ? leg.toes(-pitch) : 0 }) {
   const sole = leg.sole?.(pitch, toeBend) ?? pivoted(leg, pitch);
   const { along, across } = rest, leaned = along + (rest.dip ?? 0) * load, c = Math.cos(yaw), s = Math.sin(yaw);
   const put = ([u, v, w], out) => out.set(x + u * c - w * s, rest.height + v, z + u * s + w * c);

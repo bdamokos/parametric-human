@@ -9,7 +9,7 @@ import { onBar } from './bar-grip.mjs';
 import { handTurn } from './control-grip.mjs';
 import { clamp, DEG, facing, vec } from './habit-body.mjs';
 import { straighten } from './habit-carry.mjs';
-import { rigid, parts as split } from './handling.mjs';
+import { rigid, parts as split, smoothly } from './handling.mjs';
 import { evenly, strapRope } from './strap-rope.mjs';
 
 export const NODES = 48, STEP = 1 / 30, SUB = 8;
@@ -61,10 +61,10 @@ export function obstacles(human, led) {
   const thick = far.map((list, k) => { list.sort((x, y) => x - y); return list.length ? list[Math.floor(.85 * list.length)] : k === 6 ? .105 : k % 3 === 2 ? .035 : .05; }).map((r, k) => k % 3 === 2 ? Math.min(r, .036) : r);
   return {
     thick,
-    see: () => ({ rods: rods(), map: led.around() }),
+    see: () => ({ rods: rods(), around() { led.body.pose(); led.map = null; return led.around(); } }),
     // Between two moments.
     clear(a, b, u, room) {
-      const now = a.rods.map(([p, q], k) => [p.clone().lerp(b.rods[k][0], u), q.clone().lerp(b.rods[k][1], u)]), { map } = u < .5 ? a : b, spot = [0, 0, 0], ray = vec();
+      const now = a.rods.map(([p, q], k) => [p.clone().lerp(b.rods[k][0], u), q.clone().lerp(b.rods[k][1], u)]), share = a.at + (a === b ? 0 : u / 4), spot = [0, 0, 0], ray = vec();
       // `past` is an arm, 0 or 1, that the strap is round already and lies close to.
       return (x, k, past) => {
         for (const [i, [p, q]] of now.entries()) {
@@ -73,10 +73,17 @@ export function obstacles(human, led) {
           const nx = bx - s * ax, ny = by - s * ay, nz = bz - s * az, l = Math.sqrt(nx * nx + ny * ny + nz * nz), r = thick[i] * (i % 3 || i > 5 ? 1 : .45 + .55 * clamp(s / .4)) + room;
           if (l < r && l > 1e-6) { const m = (r - l) / l; x[k] += m * nx; x[k + 1] += m * ny; x[k + 2] += m * nz; }
         }
-        ray.set(x[k], x[k + 1], x[k + 2]);
-        map.locate(ray, spot);
-        const sink = map.read(spot[0], spot[1]) + room - spot[2];
-        if (sink > 0) { map.ray(spot[0], spot[1], ray); x[k] += sink * ray.x; x[k + 1] += sink * ray.y; x[k + 2] += sink * ray.z; }
+        // The trunk is known at two moments round this one. Between them it goes evenly.
+        const own = [0, 0, 0];
+        a.maps.forEach((map, n) => {
+          ray.set(x[k], x[k + 1], x[k + 2]);
+          map.locate(ray, spot);
+          const sink = (map.read(spot[0], spot[1]) + room - spot[2]) * (n ? share : 1 - share);
+          map.ray(spot[0], spot[1], ray);
+          for (let c = 0; c < 3; c++) own[c] += sink * ray.getComponent(c);
+          own.sum = (own.sum ?? 0) + sink;
+        });
+        if (own.sum > 0) for (let c = 0; c < 3; c++) x[k + c] += own[c];
       };
     },
   };
@@ -129,10 +136,18 @@ export function bagInHand({ human, under }, id, start) {
   function run(plan, { from, seconds, first, pull, meet }) {
     const count = Math.round(seconds / STEP) + 1, moments = [];
     quiet();
+    // Arms at every second step and the trunk at every fourth. In between they go smoothly.
+    const seen = [], maps = [];
+    for (let i = 0; 2 * i <= count + 3; i++) {
+      const t = from + 2 * i * STEP;
+      human.poseJoints(plan.pose(t));
+      const { rods, around } = solid.see(), into = root.matrixWorld.clone().invert(), at = m => { const { p, q } = split(into.clone().multiply(m)); return [p, q]; };
+      seen.push([at(plan.where(t)), at(chest.matrixWorld), at(bones.hand_l.matrixWorld), at(bones.hand_r.matrixWorld), ...rods.flat().map(p => [p])]);
+      if (!(i % 2)) maps.push(around());
+    }
     for (let i = 0; i < count; i++) {
-      const t = from + i * STEP;
-      human.setPose(plan.pose(t));
-      moments.push({ ...solid.see(), bag: split(root.matrixWorld.clone().invert().multiply(plan.where(t))), chest: inRoot(), hands: Object.fromEntries(['l', 'r'].map(side => [side, split(root.matrixWorld.clone().invert().multiply(bones['hand_' + side].matrixWorld))])) });
+      const [bag, own, l, r, ...rods] = seen[0].map(([, turn], j) => { const p = vec(), q = turn && new Quaternion(); smoothly(seen, j, i / 2, p, q); return turn ? { p, q } : p; }), k = Math.floor(i / 4);
+      moments.push({ rods: rods.flatMap((p, n) => n % 2 ? [] : [[p, rods[n + 1]]]), maps: [maps[k], maps[k + 1]], at: i / 4 - k, bag, chest: rigid(own.p, own.q).scale(vec().setScalar(chest.matrixWorld.getMaxScaleOnAxis() / root.matrixWorld.getMaxScaleOnAxis())), hands: { l, r } });
     }
     led.by = null;
     const ropes = rest.map((_, j) => strapRope(first(j, rigid(moments[0].bag.p, moments[0].bag.q), moments[0]), NODES)), frames = rest.map(() => []);

@@ -39,6 +39,8 @@ tissue.clear();
 tissue.dispose();
 ```
 
+Without a load the pose alone decides. The calf tenses as the heel lifts, on tiptoe and at the end of each step. The front of the thigh tenses on stairs and in a squat, and rests in a leg that swings and in somebody who sits or lies. `load`, `grip`, `heelRaise`, `carry` and `push` add to that.
+
 ## Seated soft-tissue compression
 
 Pass `seat` with the seat plane height `surfaceY` in world metres. Any posterior thigh or glute tissue below `surfaceY` compresses smoothly onto the plane with lateral spread, and skin and trousers move together so layers stay ordered.

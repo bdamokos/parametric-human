@@ -43,16 +43,17 @@ export function bendFibre(out, y, z, behind, before, { c, s, half }) {
   return out;
 }
 
-export const turned = degrees => {
-  const angle = clamp(degrees, 0, 70) * DEG2RAD, lift = heelOver(angle);
+export const turned = (degrees, flat) => {
+  const angle = clamp(degrees, 0, 70) * DEG2RAD, lift = heelOver(angle, flat);
   return { c: cos(angle), s: sin(angle), half: tan(angle / 2), lift, up: cos(lift), on: sin(lift) };
 };
 
 /**
  * The bend of one shoe of a pair. `ids` are its vertices, `rest` their places as it was cut, `ankle`
- * and `toe` the numbers of its two bones, `ball` the joint and `across` the place of a vertex from -1 to 1.
+ * and `toe` the numbers of its two bones, `ball` the joint and `across` the place of a vertex from -1 to 1. Up to a lift
+ * of the heel by `flat` the toes stay on the floor (`toesUnder`).
  */
-export function shoeFlex({ rest, skinIndex, skinWeight, ids, ankle, toe, ball, across, loose }) {
+export function shoeFlex({ rest, skinIndex, skinWeight, ids, ankle, toe, ball, across, loose, flat }) {
   const bent = [], front = [], near = [], lowest = new Map(), out = [0, 0, 0];
   for (const i of ids) {
     if (loose?.[i]) continue;
@@ -97,7 +98,7 @@ export function shoeFlex({ rest, skinIndex, skinWeight, ids, ankle, toe, ball, a
   // How far ahead the front of the bent shoe has to be for each lift of the heel, so that it stands still on the floor.
   let ahead = null;
   function measure() {
-    const at = n => turned(toesUnder(n * STEP) / DEG2RAD);
+    const at = n => turned(toesUnder(n * STEP, flat) / DEG2RAD, flat);
     ahead = [0];
     for (let n = 0; n < STEPS; n++) {
       const [, point, stood] = touch(at(n + .5), rest);

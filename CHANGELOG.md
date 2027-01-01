@@ -30,6 +30,41 @@ Changes to existing calls:
 - Exported adults have two more morph targets, `raised_l` and `raised_r`, for the skin round a raised arm. [Clips](docs/exports.md) set them, and `writeVRMA` does in a VRM.
 - Blender needs `node` on its `PATH` to [build an adult](docs/building.md). `--finer` chooses which parts of the face get more points.
 
+## 0.3.6 (unreleased)
+
+Everyday life:
+
+- Planning a habit with two hands, such as headphones, a backpack or a coat, takes less time.
+- In [idle life](docs/life.md) and in a line, the weight mostly goes off a leg and comes back, and only one time in five stays on the other. `restlessness` 0.5 now gives the rate measured in long standing.
+- Crossed legs in a [supported lean](docs/solvers.md) stay clear of each other at a wall, a counter and a railing, in wide trousers and thick boots too.
+- The second palm lands on a pushed [door](docs/doors.md) without turning on the spot.
+- Somebody on [one knee at a shoelace](docs/floor-postures.md) has both hands on the bow of the front shoe.
+- A deep [squat](docs/floor-postures.md) on raised heels has the weight over the balls of the feet, and the forearms rest on the knees instead of going through them.
+- Doors that stick, close against a seal or stand in the wind: give the [moment that you have measured](docs/doors.md#a-door-that-you-have-measured) in N·m, and see what it takes at the handle (`planDoorForce`: `moment`).
+
+Clothes and accessories:
+
+- Closed shoes have round toes, and the saddle of the penny loafer goes down into its welt.
+- Hiking boots and work boots [bend less over the ball of the foot](docs/wardrobe.md#fit-and-movement) than soft shoes, by 22° instead of 30° at the end of a step, and roll on over their tips.
+- Long trousers [break at the same height](docs/wardrobe.md#fit-and-movement) over every closed shoe, with a shallow crease at `break: 'half'` and a fuller one at `'single'`.
+- The band of an open cardigan runs on from the chest to the skirt without a gap.
+- Trousers and tops lie closer to the hips beside a pregnant belly.
+- In a [crowd](docs/crowd.md), an open coat shows its lining where one looks in past the front, instead of a gap.
+
+Skin, faces and bodies:
+
+- [Calves tense](docs/muscle-tissue.md) on tiptoe and as a heel leaves the floor, where they stayed flat, and thighs tense in a deep squat and on stairs, no longer in the leg that swings (`sampleMuscleTension`, `createMuscleTissue`).
+- In British [finger-spelling](docs/signing.md), one hand goes round the other between letters such as L and F, not through it, and fingers no longer pass through each other between letters such as E and V.
+
+Walking and movement:
+
+- Walkers bring [both feet on to every step](docs/walking.md#both-feet-on-every-step) of a stair with `stairs: 'step-to'`, up and down.
+- Somebody with a stick or with crutches of either kind takes [stairs and kerbs](docs/walking-aids.md#stairs) (`planAided`), with a weaker leg that bears a part or nothing, and with one crutch and a rail.
+- From the back, most young people [get up](docs/get-up.md#which-way) by sitting up and rising out of a crouch. `way` chooses it or the way over the knees.
+- In a [fall](docs/recovery.md) to a side, the arm catches the body and the head mostly stays off the floor.
+- With a pregnancy, the front foot of somebody on [one knee](docs/floor-postures.md) stands further out and turned out, and [steps](docs/walking.md) are 1.4 cm wider in place of 3 cm, as measured.
+- The [white cane](docs/solvers.md#walls-posts-and-rails) meets walls, posts, plinths and rails (`obstacle`): the tip stops there, the next sweep starts back from it, and the walker stops within reach of what is in the way.
+
 ## 0.3.5 (1 January 2027)
 
 Everyday life:
