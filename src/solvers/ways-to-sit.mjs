@@ -22,7 +22,7 @@ import { bendLeg, joinBody } from './standing.mjs';
 
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x)), degrees = 180 / Math.PI;
 const sides = [['left', 'l', 1], ['right', 'r', -1]];
-let warnedCrossedSkirt = false;
+const warned = new WeakSet(), clothes = /^Garment_(top|bottom|outerwear)/;
 
 // How the legs are placed: how far each foot is ahead of its knee, as a share
 // of the shank, and how far the thighs are open.
@@ -168,9 +168,11 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   const likely = Object.fromEntries(Object.entries(HANDS).map(([name, { likely, back }]) => [name, name === 'armrests' ? 4 * +(rails.length > 0) : name === 'between' && (covered || rests || crossed || big) || name === 'crossed' && big || back && !rests ? 0 : likely]));
   const use = upright || onLegs ? 'thighs' : hands ?? pick(likely, chance(0)), { lean: stoop = 0, open = 1, legs: fit = Object.keys(LEGS) } = HANDS[use];
   if (use === 'armrests' && !rails.length) throw new RangeError('Expected armrests as { left: [x, y, z], right }');
-  if (skirt && crossed && !seatedExtras.crossed && !warnedCrossedSkirt) {
-    warnedCrossedSkirt = true;
-    console.warn('Crossed knees can come through a skirt or dress. Call enableSeatedFolds() from parametric-human/wardrobe/seated-folds before assembling the figure');
+  // Without them every garment lies over two legs side by side. A skirt lets a knee
+  // through, and the hem of a top stands open beside the raised thigh.
+  if (crossed && !seatedExtras.crossed && !warned.has(human.skeleton) && human.lod.flat().some(m => clothes.test(m.material.name))) {
+    warned.add(human.skeleton);
+    console.warn('Clothes do not follow crossed legs yet. Call enableSeatedFolds() from parametric-human/wardrobe/seated-folds before assembling the figure');
   }
   const manner = legs ?? pick(Object.fromEntries(fit.filter(name => !(skirt && name === 'wide') && !(covered && name === 'ankles') && !(big && ['together', 'ankles'].includes(name))).map(name => [name, LEGS[name].likely * (skirt && name === 'together' ? 3 : 1)])), chance(1));
 

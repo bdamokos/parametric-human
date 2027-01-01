@@ -4,7 +4,7 @@ Three ways to sit that need more than a chair: one leg over the other, work at a
 
 ## Crossed legs
 
-Call `enableSeatedFolds` from `parametric-human/wardrobe/seated-folds` before assembling the figure to fit a skirt, dress or trousers over crossed legs. A coat lies on top of them, open or closed.
+Call `enableSeatedFolds` from `parametric-human/wardrobe/seated-folds` before assembling the figure to fit its clothes over crossed legs: skirts, dresses, trousers and the hem of a top worn over them. A coat lies on top, open or closed. Without the call the clothes lie as over two legs side by side. A knee can come through a skirt, and the hem of a top stands open beside the raised thigh. `planSitting` says so once for each dressed figure.
 
 ```js
 import { planSitting } from 'parametric-human/solvers';
