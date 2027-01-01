@@ -163,20 +163,28 @@ test('a garment of a page on one level follows a raised arm beside one on both',
   assert.ok(off < 1e-4, `${(1000 * off).toFixed(1)} mm from where it goes on its own`);
 });
 
-test('trousers of the library do not change how a jacket of a page follows a raised arm', needs, async () => {
-  // Fails if the skin that is bare above the trousers counts after a page has covered it: the whole move
-  // of the shoulder then pushes a long sleeve into the neck.
-  const peak = async wardrobe => {
-    const figure = assembleHuman(await base('female'), { family: 'female', level: 'live', wardrobe }), body = figure.lod[1].find(mesh => mesh.material.name === 'Human_skin');
-    const jacket = bindGarment(figure, cutOn(body, .01), new MeshBasicMaterial(), { lod: 1 });
+test('trousers do not change how a jacket of a page follows a raised arm', needs, async () => {
+  // Fails if the skin that is bare above trousers counts after a page has covered it: the whole move of the
+  // shoulder then pushes a long sleeve into the neck. The trousers are of the library, or of the page itself.
+  const source = await base('female'), peak = async (wardrobe, own) => {
+    const figure = assembleHuman(source, { family: 'female', level: 'live', wardrobe }), body = figure.lod[1].find(mesh => mesh.material.name === 'Human_skin');
+    if (own) {
+      const legs = cutOn(body), { position } = legs.attributes, { array } = body.geometry.index;
+      legs.setIndex(Array.from({ length: array.length / 3 }, (_, k) => [...array.subarray(3 * k, 3 * k + 3)]).filter(face => face.every(i => position.getY(i) < .9)).flat());
+      const used = [...new Set(legs.index.array)], place = new Map(used.map((i, n) => [i, n])), cut = new BufferGeometry();
+      for (const [name, { array: from, itemSize }] of Object.entries(legs.attributes)) cut.setAttribute(name, new (name === 'skinIndex' ? Uint16BufferAttribute : Float32BufferAttribute)(used.flatMap(i => [...from.subarray(itemSize * i, itemSize * (i + 1))]), itemSize));
+      bindGarment(figure, cut.setIndex([...legs.index.array].map(i => place.get(i))), new MeshBasicMaterial(), { lod: 1 });
+      figure.setPose(arms(150));
+    }
+    const jacket = cutOn(body, .01);
     hideCovered(body, () => true);
+    const worn = bindGarment(figure, jacket, new MeshBasicMaterial(), { lod: 1 });
     figure.setPose(arms(150));
-    const { array } = jacket.geometry.morphAttributes.position[jacket.morphTargetDictionary.raised_l];
     figure.dispose();
-    return array.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
+    return worn.geometry.morphAttributes.position[worn.morphTargetDictionary.raised_l].array.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
   };
-  const [bare, dressed] = [await peak([]), await peak(['trousers'])];
-  assert.ok(Math.abs(bare - dressed) < .002, `${(1000 * bare).toFixed()} mm without trousers, ${(1000 * dressed).toFixed()} mm with them`);
+  const bare = await peak([]);
+  for (const [name, much] of [['the library', await peak(['trousers'])], ['the page', await peak([], true)]]) assert.ok(Math.abs(bare - much) < .002, `${(1000 * bare).toFixed()} mm without trousers, ${(1000 * much).toFixed()} mm with those of ${name}`);
 });
 
 test('a shirt of a page stays inside the coat over it on a raised arm', needs, async () => {

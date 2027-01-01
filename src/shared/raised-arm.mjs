@@ -42,8 +42,8 @@ export function raisedGuests(figure, skins, shares) {
     for (const { morphTargetDictionary: names, morphTargetInfluences: now } of skins) for (const name of Object.values(RAISED)) now[names[name]] = 0;
     mesh.morphTargetInfluences?.fill(0);
     try {
-      // The first garment on a level sets the share there, also where it was fitted to the other level.
-      figure.lod.forEach((meshes, l) => { if (shares[l] === null && meshes.includes(mesh) && !meshes.some(other => fitted.has(other))) open[l] = openness(skins[l]); });
+      // The first garment over the shoulder sets the share of a level, also where it was fitted to the other one.
+      figure.lod.forEach((meshes, l) => { if (shares[l] === null && meshes.includes(mesh) && !meshes.some(other => fitted.has(other) && follows(other))) open[l] = openness(skins[l]); });
       finish(raiseClothes(skin, [mesh], undefined, open[level]));
     } finally {
       for (const [now, was] of held) was.forEach((share, m) => { now[m] = share; });
