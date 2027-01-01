@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Matrix4, Ray, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { createGarmentMotion } from 'parametric-human/solvers';
+import { createFloorPosture } from 'parametric-human/solvers/floor-postures';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { eachFace, firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -114,6 +115,36 @@ test('trousers are shaded as they lie when raised thighs turn out', () => {
           if (a.fromBufferAttribute(normal, i).transformDirection(blend).angleTo(lies[i]) > Math.PI / 3) wrong++;
         }
         assert.ok(seen > 500 && wrong < .01 * seen, `${id}, thighs raised by ${raise} degrees: ${wrong} of ${seen} stitches between the legs are shaded as if they faced another way`);
+      }
+    } finally { figure.dispose(); }
+  }
+});
+
+// The pressed crease stood up like a fin, 6 mm high, along the top of a thigh that lies turned out.
+test('a pressed crease lies flat on the thighs of somebody who sits cross-legged', () => {
+  const v = new Vector3(), side = new Vector3(), up = new Vector3(0, 1, 0);
+  for (const id of ['pleated_trousers', 'dinner_trousers']) {
+    const figure = assembleHuman(syntheticHuman(), { wardrobe: [id] });
+    try {
+      createFloorPosture(figure, { posture: 'cross_legged', age: 30 }).pose();
+      figure.root.updateMatrixWorld(true);
+      const mesh = figure.lod[0].find(({ material }) => material.name === 'Garment_bottom'), { index, attributes: { position } } = mesh.geometry;
+      const hip = figure.bones.thigh_l.getWorldPosition(new Vector3()), along = figure.bones.calf_l.getWorldPosition(new Vector3()).sub(hip), cut = .6 * along.length();
+      side.crossVectors(along.normalize(), up).normalize();
+      const over = new Vector3().crossVectors(side, along);
+      const at = Array.from({ length: position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld).sub(hip)), far = at.map(p => p.dot(along) - cut);
+      // A section through the cloth at 60 % of the thigh, in steps of 5 degrees over its top.
+      const ring = Array(25).fill(0);
+      for (let i = 0; i < index.count; i++) {
+        const a = index.getX(i), b = index.getX(i % 3 < 2 ? i + 1 : i - 2);
+        if (far[a] > 0 === far[b] > 0) continue;
+        v.lerpVectors(at[a], at[b], far[a] / (far[a] - far[b]));
+        const x = v.dot(side), y = v.dot(over), step = Math.round(Math.atan2(x, y) * 36 / Math.PI) + 12;
+        if (step in ring) ring[step] = Math.max(ring[step], Math.hypot(x, y));
+      }
+      for (let i = 2; i < 23; i++) {
+        const ridge = Math.round(10000 * (ring[i] - (ring[i - 2] + ring[i + 2]) / 2)) / 10;
+        assert.ok(ring[i] && ridge < 3, `${id}: a ridge of ${ridge} mm, ${5 * i - 60} degrees from the top of the thigh`);
       }
     } finally { figure.dispose(); }
   }

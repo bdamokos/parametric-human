@@ -10,12 +10,12 @@ const { lerp, smoothstep } = MathUtils;
 /** Takes the turn of the thighs out of the cloth above. `poser` skins the listed stitches, `shade` lights them as they lie. */
 export function turnedLegs({ skeleton: { bones, boneInverses }, geometry }, { legs, fork, cap }, stitches, poser) {
   const { position, normal, skinIndex, skinWeight } = geometry.attributes;
-  const own = legs.map(({ side, hip, upper }) => ({ bone: bones.findIndex(({ name }) => name === 'thigh_' + side), hip, axis: new Vector3(0, 1, 0).applyQuaternion(upper), way: new Matrix3(), turn: 0, raised: 0, far: 0 }));
+  const own = legs.map(({ side, hip, upper }) => ({ bone: bones.findIndex(({ name }) => name === 'thigh_' + side), hip, axis: new Vector3(0, 1, 0).applyQuaternion(upper), way: new Matrix3(), turn: 0, raised: 0, flat: 0, far: 0 }));
   const low = lerp(fork, cap, .9), held = [];
-  for (const { id, d } of stitches) {
+  for (const { id, d, ridge } of stitches) {
     const parts = own.map(({ bone }) => [0, 1, 2, 3].reduce((sum, k) => sum + (skinIndex.getComponent(id, k) === bone && skinWeight.getComponent(id, k)), 0));
     const share = 1 - smoothstep(d, fork, low);
-    if (share * (parts[0] + parts[1]) > .01) held.push({ id, share, parts });
+    if (share * (parts[0] + parts[1]) > .01) held.push({ id, share, parts, ridge });
   }
   const skin = poser(held.map(({ id }) => id)), m = new Matrix4(), q = new Quaternion(), p = new Vector3(), was = new Vector3(), by = new Vector3();
   // In the cut, cloth that has been turned back lies crumpled where both the pelvis and a thigh hold it,
@@ -48,6 +48,8 @@ export function turnedLegs({ skeleton: { bones, boneInverses }, geometry }, { le
       leg.turn = turn;
       leg.far = smoothstep(Math.abs(turn), .17, .35);
       leg.raised = 1 - smoothstep(p.copy(leg.axis).applyMatrix3(leg.way).dot(leg.axis), .3, .8);
+      // A pressed crease would stand on the raised thigh of somebody who sits cross-legged like a fin.
+      leg.flat = smoothstep(Math.abs(turn), .35, .7) * leg.raised;
     }
     if (!own.some(({ far }) => far)) return false;
     // A single leg that is laid over the other one takes more of its cloth along.
@@ -55,15 +57,17 @@ export function turnedLegs({ skeleton: { bones, boneInverses }, geometry }, { le
     own.forEach((leg, k) => { leg.turn *= leg.far * (turns[k] && 1 - .6 * leg.raised * (1 - even / turns[k])); });
     skin.pose(toPelvis);
     for (let i = 0; i < held.length; i++) {
-      const { id, share, parts } = held[i];
+      const { id, share, parts, ridge: [x, z] } = held[i];
       if (!(parts[0] && own[0].turn) && !(parts[1] && own[1].turn)) continue;
       skin.read(i, was);
       by.set(0, 0, 0);
       for (let k = 0; k < 2; k++) {
-        const { hip, axis, way, turn } = own[k], back = -share * turn;
+        const { hip, axis, way, turn, flat } = own[k], back = -share * turn, less = flat * smoothstep(share, 0, .5);
         if (!back || !parts[k]) continue;
         was.fromBufferAttribute(position, id).sub(hip);
-        p.copy(was).applyAxisAngle(axis, back).sub(was);
+        p.copy(was);
+        p.x -= less * x; p.z -= less * z;
+        p.applyAxisAngle(axis, back).sub(was);
         by.addScaledVector(p.applyMatrix3(way), parts[k]);
       }
       skin.write(i, by.x, by.y, by.z, .26);
