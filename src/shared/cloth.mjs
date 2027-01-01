@@ -157,6 +157,9 @@ export const asCut = mesh => wornLevels.get(mesh.skeleton)?.cut.get(mesh);
 // and sleeves() when they are in place. outline() tells how far out the sleeve of
 // an arm goes round it as it hangs then. level() is the level it is done on.
 export const drapes = new WeakMap();
+// The top of the chair under a sitter, by skeleton: { at, forward, depth, width } in world
+// metres, half the depth and half the width. Trousers lie flat on it.
+export const seats = new WeakMap();
 
 // The level of detail on display.
 const shownLevel = ({ lod }) => +lod[1].some(mesh => mesh.visible && !lod[0].includes(mesh));
@@ -524,6 +527,7 @@ export function registerMotion(figure, clothes) {
     // Keep only the applied controls the solver needs. The caller can
     // reuse the same pose object, even before a controller is installed.
     pose(applied) {
+      seats.delete(skeleton);
       this.prepare();
       if (!panels.length) return;
       const { joints, seat } = applied;

@@ -3,7 +3,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { hangArms, weighArms } from '../shared/arm-clearance.mjs';
-import { drapes } from '../shared/cloth.mjs';
+import { drapes, seats } from '../shared/cloth.mjs';
 import { armChain, carryShoulder, freeHand, freeWrist, heldFingers, lapReach, letGo, nearRail, nearThigh, offThigh, readHold, relaxFingers, restHand, roundThigh, writeHold } from '../shared/lap-hands.mjs';
 import { incomplete } from '../shared/pose-grid.mjs';
 import { clothedBody, seatBottom } from '../shared/seat-contact.mjs';
@@ -190,6 +190,7 @@ function lowerBody(skeleton, rig, plan, motion) {
   // to sample the chair edge as the hips move forward would make the
   // ascent depend on which trouser vertex happens to cross it.
   let height = seat.y + .11 * L;
+  seats.delete(skeleton);
   if (motion.rise < 1) {
     const { place } = frame(motion.rise ? timing(plan, plan.direction === 'rise' ? off : on) : motion);
     const dress = drapes.get(skeleton);
@@ -213,6 +214,7 @@ function lowerBody(skeleton, rig, plan, motion) {
     const seated = Math.acos(clamp((height - kneeY) / a, -.95, .95));
     place(kneeY + a * Math.cos(mix(seated, 5.6 * degree, motion.rise)));
   }
+  if (motion.rise < 1) seats.set(skeleton, { at: seat, forward, depth: .24 * L, width: .28 * L });
   return { center, feet, forward, facing };
 }
 

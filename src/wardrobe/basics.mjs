@@ -23,6 +23,7 @@ import { closeDrapes, closeElbow, limbWeights } from './elbow-fit.mjs';
 import { rollRoom } from './roll-room.mjs';
 import { close, lined } from './sleeve-fabric.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
+import { flatSeat } from './pants-fit.mjs';
 import { plainLap } from './plain-lap.mjs';
 import { evenHem } from './even-hem.mjs';
 import { adornedWrists, ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasSkirt, hasTop, headTest, includePatterns, limbLength, limbRadius, outsideThigh, underNeck, waist, watchedWrists } from './patterns.mjs';
@@ -139,6 +140,7 @@ function garment(slot, color, pattern, { trim, length = [], long = false, thin }
         if (slot !== 'bottom' && !simple) arms[level].push(later(() => sleeveFit(figure, mesh, interior, { long: Boolean(room), jacket: Boolean(shoulders), skin: short && body })));
         // Full trousers already hide the skin beneath the entire knee.
         if (slot === 'bottom' && !settle && figure.meta.stage === 'adult') hung.push(followKnees(mesh, hung.pop()));
+        if (hung.length) hung.push(flatSeat(mesh, hung.pop()));
         fits[level].push(...hung);
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(later(() => panelFit(figure, mesh, interior, slot)));
         if (slot === 'bottom') yield* highFront(figure, recipe, body, level, material, main, own);

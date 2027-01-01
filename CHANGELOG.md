@@ -18,6 +18,7 @@ Clothes:
 - Skirts, dresses and the tails of long coats can [fall over a chair](docs/sitting.md#skirts-and-coats-that-fall-over-the-seat) as they do on the floor, over crossed legs as well and on the way down to the seat (`createClothOver`, `prepareClothOver`, `parametric-human/solvers/cloth-over`).
 - The same cloth falls [over anything made of boxes, rods and discs](docs/sitting.md#cloth-over-other-things): the back of a chair, a round stool, the edge of a desk (`solids`, `chairSolids`, `deskSolids`).
 - Skirts and long coats go [over a bicycle](docs/activities.md#skirts-and-long-coats-on-a-bicycle) with their rider, while somebody pushes it, gets on, rides and gets off: over the saddle and on both sides of the top tube (`bikeMotion`, `parametric-human/solvers/bike-cloth`).
+- Somebody who [sits down on a chair or gets up](docs/sitting.md) rests on it in trousers as low as in a skirt. The slack below the thighs lies flat on the seat, where it lifted slim people by up to 7 cm on a high chair.
 - [Postures on the floor](docs/floor-postures.md#clothes) can be planned between frames, in steps of less than half a second and with the cloth in a worker (`prepareFloorPosture`, `prepareFloorToStand`, `prepareStandToFloor`).
 
 Changes to existing calls:

@@ -38,7 +38,7 @@ function* sorting(skeleton, meshes, cut) {
   const palm = bones.map(({ name }) => palmShare(name, name.at(-1)));
   const arm = bones.map(b => armBone.test(b.name)), free = bones.map((b, i) => arm[i] && !bladeBone.test(b.name));
   const fore = ['l', 'r'].map(s => bones.map(b => /^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name) && b.name.at(-1) === s));
-  let skin, skirt = false;
+  let skin;
   for (const mesh of meshes) {
     const name = mesh.material.name, tails = mesh.userData.contact === false;
     if (mesh.skeleton !== skeleton || (tails && !name?.startsWith('Garment_'))) continue;
@@ -118,13 +118,14 @@ function* sorting(skeleton, meshes, cut) {
       }
       return skinner(mesh, triangles).group(3, .03);
     };
-    if (mesh.userData.hangs) skirt = true;
-    else if (name?.startsWith('Garment_')) result.seat.push(() => seated(false));
+    if (mesh.userData.hangs) continue;
+    if (name?.startsWith('Garment_')) result.seat.push(() => seated(false));
     else if ([...kind.values()].includes('lap') || !skin) {
       skin = seated;
     }
   }
-  if (skin) result.seat.push(() => skin(skirt));
+  // Skin that is cut away below trousers still bears the weight.
+  if (skin) result.seat.unshift(() => skin(true));
   return result;
 }
 
@@ -166,13 +167,15 @@ function clipSeat(input, size, output, axis, edge, sign) {
   return count;
 }
 
+// Cloth takes this much room under a sitter. Slack that hangs lower is pressed flat and lifts nobody.
+const CLOTH = .006;
 // The lowest point of the posed contact surface within the flat seat.
 export function seatBottom(skeleton, seat, forward, length) {
   const region = regions(skeleton);
   const parts = region.seatParts ??= region.seat.map(part => part());
   const across = new Vector3(forward.z, 0, -forward.x), ways = [up, forward, across];
   const along = seat.dot(forward), side = seat.dot(across), depth = .24 * length, width = .28 * length;
-  let low = Infinity;
+  let low = Infinity, skin = Infinity;
   for (const part of parts) {
     low = part.lowest(low, ways, reach => g => {
       reach(g, 1, span);
@@ -201,8 +204,9 @@ export function seatBottom(skeleton, seat, forward, length) {
       for (let j = 1; j < count; j += 3) height = Math.min(height, triangle[j]);
       return height;
     });
+    if (part === parts[0]) skin = low;
   }
-  return low;
+  return skin < Infinity ? Math.max(low, skin - CLOTH) : low;
 }
 
 // How far the clothed back of a sitter is in front of a backrest, negative in it.

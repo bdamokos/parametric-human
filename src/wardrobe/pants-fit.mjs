@@ -1,5 +1,7 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { RAMP } from '../body-fat/sitting.mjs';
+import { seats } from '../shared/cloth.mjs';
+import { made } from '../shared/pose-grid.mjs';
 import { lapShapes, seatedExtras } from '../shared/seated.mjs';
 import { shader } from '../shared/shade-again.mjs';
 import { fitCuffs } from './pants-break.mjs';
@@ -231,6 +233,57 @@ function bandWays(mesh, { palette }, waist, stitches, belt) {
   return out;
 }
 
+// The slack below the thighs of somebody on a chair lies flat on it and goes
+// down over its front edge. Tells whether any of it moved.
+function flatten(mesh, ids) {
+  const skin = poser(mesh, ids), world = new Matrix4(), p = new Vector3();
+  return () => {
+    const seat = seats.get(mesh.skeleton);
+    if (!seat) return false;
+    const { at, forward, depth, width } = seat;
+    let moved = false;
+    skin.pose(world);
+    for (let i = 0; i < ids.length; i++) {
+      skin.read(i, p);
+      const x = p.x - at.x, z = p.z - at.z, ahead = x * forward.x + z * forward.z;
+      const by = at.y + .0002 - 2 * max(0, ahead - depth) - p.y;
+      if (by <= 0 || ahead < -depth || abs(x * forward.z - z * forward.x) > width) continue;
+      skin.write(i, 0, by, 0, .1);
+      moved = true;
+    }
+    return moved;
+  };
+}
+
+// The same for plain trousers and shorts, over what lays them first.
+export function flatSeat(mesh, under) {
+  const { geometry, skeleton } = mesh, { position, normal } = geometry.attributes, [hip, knee] = ['thigh_l', 'calf_l'].map(name => new Vector3().setFromMatrixPosition(new Matrix4().copy(skeleton.boneInverses[skeleton.bones.findIndex(bone => bone.name === name)]).invert()));
+  const ids = Array.from({ length: position.count }, (_, i) => i).filter(i => position.getZ(i) < hip.z + .03 && position.getY(i) < hip.y + .05 && position.getY(i) > knee.y - .1);
+  const flats = flatten(mesh, ids), kept = [position, normal].map(({ array }) => new Float32Array(array.length));
+  let active = false, shade;
+  function release() {
+    if (active) [position, normal].forEach((attribute, k) => { attribute.array.set(kept[k]); attribute.needsUpdate = true; });
+    active = false;
+  }
+  function lay() {
+    if (!seats.has(skeleton)) return;
+    [position, normal].forEach(({ array }, k) => kept[k].set(array));
+    if (!(active = flats())) return;
+    position.needsUpdate = true;
+    (shade ??= shader(geometry, ids))();
+  }
+  return {
+    update() { release(); under.update(); },
+    sit() { release(); under.sit?.(); },
+    * afterPose(state) {
+      release();
+      const raised = yield* made(under.afterPose(state));
+      lay();
+      return raised;
+    },
+  };
+}
+
 // Linear blends pull the fly through the waistband when sitting and
 // shorten the inside of a bent knee. Keep the standing draft immutable
 // and reshape just those turns, including their topstitching.
@@ -247,12 +300,13 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
   const cuffIds = cuffs ? cuffs.flatMap(cuff => cuff.vertices) : loose?.ids ?? [], bends = regions.map(({ id }) => id);
   // Somebody with buttocks of their own sits on a level seat. Worked out below, once the lap folds.
   const pressed = fit.sitter && new Float32Array(position.array.length), pressing = [];
-  const legIds = [...new Set([...cuffIds, ...caps.map(({ k }) => k / 3)])], folds = [...legIds, ...bends];
+  const legIds = [...new Set([...cuffIds, ...caps.map(({ k }) => k / 3)])], turning = [...legIds, ...bends];
   const shadeCuffs = cuffs ? shader(geometry, cuffIds) : null, shadeLegs = caps.length ? shader(geometry, legIds) : null;
-  let shadeAll = shader(geometry, folds);
+  let shadeAll = shader(geometry, turning);
   const skin = poser(mesh, bends), bendsOf = jointBends(mesh.skeleton, legs), framesOf = thighFrames(mesh.skeleton, legs), p = new Vector3(), start = new Vector3(), moved = new Vector3(), place = new Vector3(), ahead = new Vector3(), above = new Vector3();
-  const seat = seatedExtras.seatOf?.(mesh, legs, poser), drawn = [];
-  let active = false, settled = false, raised = 0;
+  const seat = seatedExtras.seatOf?.(mesh, legs, poser), drawn = [], below = stitches.filter(({ d, z }) => z < .03 && d > waist + .06 && d < cap + .1).map(({ id }) => id), flats = flatten(mesh, below);
+  let shadeFlat;
+  let active = false, settled = false, flat = false, raised = 0;
   function update() {
     if (!active) return;
     position.array.set(rest);
@@ -291,7 +345,8 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
       press(heavy);
     }
     settled = seat?.settle({ toPelvis, angles, ...contact });
-    if (settled) active = position.needsUpdate = true;
+    flat = folds && flats();
+    if (settled || flat) active = position.needsUpdate = true;
     raised = min(...lift);
     return folds;
   }
@@ -308,7 +363,8 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     if (taut || lifted) active = position.needsUpdate = true;
     const folds = bendAll(bends);
     yield;
-    if (folds) shadeAll();
+    if (flat) (shadeFlat ??= shader(geometry, [...new Set([...turning, ...pressing, ...below])]))();
+    else if (folds) shadeAll();
     else if (taut || lifted) shadeLegs();
     else shadeCuffs?.();
     if (settled) seat.shade();
@@ -378,7 +434,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
     fit.underside ??= fit.sitter.under(geometry, shape);
     pressed.set(fit.sitter.press(geometry.attributes, shape, fit.underside, .006));
     for (let i = 0; i < position.count; i++) if (pressed[3 * i] || pressed[3 * i + 1] || pressed[3 * i + 2]) pressing.push(i);
-    shadeAll = shader(geometry, [...new Set([...folds, ...pressing])]);
+    shadeAll = shader(geometry, [...new Set([...turning, ...pressing])]);
   }
   function fold(angles, flex, lift, bend, knees, thighs) {
     // The folds behind the knee are all there before the shank of a sitter hangs straight down.
