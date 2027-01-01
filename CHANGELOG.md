@@ -5,6 +5,7 @@
 - The hands of a pregnant figure go round the hips as it gets up from a squat.
 - The hips roll past the mark and back when a walk stops.
 - Who sets off to the side or back [walks out of the turn](docs/walking.md#turning-round), eyes and head first, and old people turn in smaller steps.
+- Plans for queues and groups leave room for the elbow of somebody who waits with a hand on the belly.
 
 ## 0.4.0 (1 January 2027)
 
