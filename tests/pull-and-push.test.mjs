@@ -289,3 +289,18 @@ for (const family of ['female', 'male']) test(family + ' holds against a dog, a 
     trolley.userData.dispose();
   });
 });
+
+// He walked half inside the frame, with the bar at his belly and short steps between the wheels.
+test('a tall man bends forward behind a shopping trolley and stays behind its bar', { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), { heightScale: 1.13 }), { skeleton, bones } = human;
+  t.after(() => human.dispose());
+  const plan = planPush({ skeleton, thing: shoppingTrolley, load: 20, route: [[0, 0], [0, 4]] }), { handles } = plan.thing;
+  for (const time of times(1.5, plan.duration - 1.5, 24)) {
+    human.setPose({});
+    const { thing } = evaluatePush(skeleton, plan, time);
+    human.root.updateMatrixWorld(true);
+    const hips = at(bones.pelvis), neck = at(bones.neck_01), gap = thing.position.z + handles.z - hips.z, lean = Math.atan2(neck.z - hips.z, neck.y - hips.y) * 180 / Math.PI;
+    assert.ok(gap > .3, `the bar is ${(100 * gap).toFixed(0)} cm from the middle of the hips at ${time.toFixed(2)}`);
+    assert.ok(lean > 3 && lean < 30, `the trunk leans by ${lean.toFixed(0)} degrees at ${time.toFixed(2)}`);
+  }
+});

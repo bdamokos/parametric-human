@@ -64,6 +64,11 @@ Speed:
 ## Unreleased
 
 - [Breath before a phrase](docs/speech.md#breath) (`parametric-human/solvers/speech-breath`): speakers breathe in through parted lips before they talk and in longer pauses, and chest and belly sink as the words come.
+## Unreleased
+
+Everyday life:
+
+- A tall person bends forward behind a [shopping trolley](docs/pushing.md) and walks behind its bar, no longer with the bar at the belly.
 
 ## 0.4.0 (1 January 2027)
 
