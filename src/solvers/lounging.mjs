@@ -177,7 +177,7 @@ export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, loo
   const handRest = { left: onThigh(20), right: onThigh(24) };
   // On crossed knees both hands lie on the upper one, as on a chair.
   if (use === 'thighs' && high) {
-    const { reached, pose: laid } = layHands(human, pose, spotsOn(crossed, false, vary), { scale, yaw });
+    const { reached, pose: laid } = layHands(human, pose, spotsOn(crossed, false, vary, skirt), { scale, yaw });
     if (reached) {
       human.setPose(laid);
       human.root.updateMatrixWorld(true);
