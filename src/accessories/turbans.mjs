@@ -101,7 +101,7 @@ export function* woundTurban(context, style, fit, { rim, cotton, shade }) {
     const a = atan2(d.x, d.z), low = edge(a), h = asin(clamp(d.y, -1, 1));
     // Below the rim the cloth turns in under itself, back to the head.
     const under = smoothstep(low - h, 0, .09), q = h < low ? point(cos(low) * sin(a), sin(low), cos(low) * cos(a)) : d;
-    const p = fit.offset(q, max(3, lerp(max(stand(q, h - low), over ? over(q) + 2.5 : 0) + out, 3, under)));
+    const p = fit.offset(q, max(3, lerp(max(stand(q, h - low), over ? over(q) + 2.5 : 0) + out, 6, under)));
     p.y += rise(q) + 2.5 * under;
     return p;
   }
