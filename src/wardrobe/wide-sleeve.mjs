@@ -181,6 +181,7 @@ export function* wideSleeves({ figure, own, shells, under, material, dye, lining
   const turn = new Quaternion(), down = new Vector3(), drop = new Vector3(), back = new Vector3(), aside = new Vector3(), v = [0, 0, 0], a = new Vector3(), b = new Vector3(), c = new Vector3();
   function solve(s, gravity) {
     const { arm, sheet, held, join, part, far, rods, near, outer } = s, P = sheet.points;
+    for (const [, , way] of part) way.fill(0);
     const [u, l] = rods.map(n => rounds.posed(n)), up = new Vector3(u[3], u[4], u[5]).normalize(), low = new Vector3(l[3], l[4], l[5]).normalize();
     // All along the arm the bag hangs the way it does from the forearm, so that it goes round
     // the same side of a bent elbow: the outer one, where the forearm stands upright.

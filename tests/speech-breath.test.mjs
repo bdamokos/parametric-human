@@ -17,6 +17,9 @@ test('a speaker breathes in before talking and in a rest, not between words that
   assert.deepEqual([.15, .3, .6, 1.5].map(gap => breatheSpeech(talk(gap).plan).breaths.length), [1, 1, 2, 2]);
   // After a long phrase a short rest is enough.
   assert.equal(breatheSpeech(talk(.32, sentences.en.slice(0, 90)).plan).breaths.length, 2);
+  // A pause that is exactly long enough comes out of a subtraction a little shorter.
+  const plain = phrases => ({ phrases: phrases.map(([start, end]) => ({ start, end })), gestures: { clicks: { to: [] } } });
+  assert.deepEqual([[[1, 2], [2.4, 3]], [[1, 2], [2.39, 3]], [[1, 5.1], [5.4, 6]], [[1, 5.1], [5.39, 6]]].map(phrases => breatheSpeech(plain(phrases)).breaths.length), [2, 1, 2, 1]);
   const { plan, ends, start } = talk(.6), breathing = breatheSpeech(plan), [, second] = breathing.breaths;
   assert.ok(second.from >= ends && second.until < start && second.until - second.from >= .3);
   const middle = (second.from + second.until) / 2;

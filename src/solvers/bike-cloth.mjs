@@ -17,8 +17,8 @@ export function bikeMotion(human, plans) {
   const { skeleton } = human, [first] = plans;
   if (!first?.ride || first.off) throw new TypeError('Expected the plan of getting on or of pushing first: the cloth starts on somebody who stands');
   let end = 0;
-  // After a rolling start the ride carries on from the second that it joins.
-  const parts = plans.map((plan, i) => { const skip = plan.ride ? 0 : plans[i - 1]?.joins ?? 0, from = end - skip; return { plan, from, to: end = from + plan.duration }; }), duration = end;
+  // After a rolling start the ride carries on from the second that it joins. It ends where a rolling way off leaves it.
+  const parts = plans.map((plan, i) => { const skip = plan.ride ? 0 : plans[i - 1]?.joins ?? 0, from = end - skip, last = plan.ride ? plan.duration : plans[i + 1]?.leaves ?? plan.duration; return { plan, from, to: end = from + last }; }), duration = end;
   const at = seconds => { const own = parts.find(({ to }) => seconds < to) ?? parts.at(-1); return [own.plan, seconds - own.from]; };
   const pose = seconds => { const [plan, t] = at(seconds); human.setPose({ surfaceY: first.ride.lift }); return kindOf(plan)[0](skeleton, plan, t); };
   const place = seconds => { const [plan, t] = at(seconds), { q, at: local } = kindOf(plan)[1](plan, t); return { position: local(new Vector3()).toArray(), quaternion: q.toArray() }; };

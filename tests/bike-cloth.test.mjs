@@ -54,6 +54,16 @@ test('the bicycle under the cloth is the drawn one while somebody pushes it, get
       last = { origin: origin.clone(), speed };
     }
   }
+  // After a rolling way off the walk sets off from where that ends.
+  for (const start of ['standing', 'rolling']) {
+    const mount = planBikeMount({ ride, start }), off = planBikeMount({ ride, off: true, end: 'rolling' }), { x, z } = off.start.position, { motion, where } = bikeMotion(human, [mount, ride, off, planBikeWalk({ mount: off, after: true, route: [[x, z + 2.5]] })]), step = .05; let last;
+    for (let t = 0; t <= motion.duration; t += step) {
+      const { origin, speed } = motion.sample(t), { position } = where(t).bicycle, way = last ? origin.distanceTo(last.origin) : 0;
+      assert.ok(origin.distanceTo(new Vector3(...position)) < 1e-6 && way < .02 + 1.3 * step * Math.max(speed, last?.speed ?? 0), `the bicycle jumps ${way.toFixed(2)} m at ${t.toFixed(2)} s, ${start} and rolling off`);
+      assert.ok(!last || origin.z > last.origin.z - .005, `the bicycle goes back at ${t.toFixed(2)} s, ${start} and rolling off`);
+      last = { origin: origin.clone(), speed };
+    }
+  }
   human.dispose();
 });
 

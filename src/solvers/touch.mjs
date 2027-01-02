@@ -426,7 +426,9 @@ export function createTouch(figure) {
   // It stays close to `home`, by default the comfortable pose at the place.
   const contact = (...given) => finished(contacting(...given));
   function* contacting(side, at, grip, { start, home, over, bars = [], room } = {}) {
-    const skin = skins[side], shape = shapeOf(side, grip), mate = grip.match && /^hand_/.test(at.bone) && skins[at.bone.at(-1)].model;
+    const skin = skins[side], shape = shapeOf(side, grip), other = grip.match && /^hand_/.test(at.bone) && skins[at.bone.at(-1)].model;
+    // Only what faces the way a palm does meets a palm, not the back of a finger.
+    const mate = other && at.normal.dot(other.palm.normal) > .3 && other, mirror = mate && !grip.palm && grip.turn === undefined;
     if (mate) at = { ...at, normal: mate.palm.normal.clone() };
     const first = start?.first ?? { ...comfortable(side, grip, at, shape, over, bars, room), at };
     // A patch may have a spot of its own to lie on, as when two tips meet two others.
@@ -449,8 +451,8 @@ export function createTouch(figure) {
     const most = mostOf(at, grip), allow = (_i, part) => most(part);
     // Two palms meet round their hollows. A palm that aims for the bottom of the
     // other one starts inside it, comes out anywhere and pushes the thumbs away.
-    if (mate && !home) Object.assign(wish, mirrored(skin, shape, mate, at, grip));
-    if (mate && !start) Object.assign(from, mirrored(skin, shape, mate, at, grip));
+    if (mirror && !home) Object.assign(wish, mirrored(skin, shape, mate, at, grip));
+    if (mirror && !start) Object.assign(from, mirrored(skin, shape, mate, at, grip));
     const apart = home?.apart ?? (mate ? yield* clearing(skin, at, wish, press) : 0), lift = at.lift + (mate ? apart : -press);
     if (!home) wish.p.addScaledVector(at.normal, apart);
     if (!start) from.p.addScaledVector(at.normal, apart);

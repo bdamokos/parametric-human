@@ -53,6 +53,22 @@ test('getting off while the bicycle rolls goes on from the ride and ends on both
   }
 });
 
+// Fails when the way off begins while the rider still sits down or the road bends, finds no
+// turn of slow cranks, or when a walk sets off from elsewhere than where it ends.
+test('a rolling way off begins in the saddle, at any cadence, and a walk goes on from its end', () => {
+  for (const side of sides) for (const more of [{ standing: [{ time: 4, seconds: 1 }] }, { duration: 11, cadence: 10, stops: [{ time: 9, side }] }, { turns: [{ time: 2, seconds: 2, radius: 12 }] }]) {
+    const ride = rideOf(stand, side, { duration: 11, stops: [{ time: 10, side }], ...more }), off = planBikeMount({ ride, off: true, end: 'rolling' }), { position, yaw } = off.start, ahead = v(0, 0, 5).applyAxisAngle(v(0, 1, 0), -yaw).add(position);
+    const walk = planBikeWalk({ mount: off, after: true, route: [[ahead.x, ahead.z]] }), what = `${side}, ${Object.keys(more)[0]}`;
+    for (const [say, a, b] of [['ride', () => evaluateBikeRide(skeleton, ride, off.leaves), () => evaluateBikeMount(skeleton, off, 0)], ['walk', () => evaluateBikeMount(skeleton, off, off.duration), () => evaluateBikeWalk(skeleton, walk, 0)]]) {
+      const last = a(), was = places(), next = b(), far = Math.max(...places().map((p, i) => p.distanceTo(was[i]))), turn = (last.wheelAngle - next.wheelAngle) / (2 * Math.PI);
+      assert.ok(far < .002 && last.origin.distanceTo(next.origin) < .002 && last.orientation.angleTo(next.orientation) < .2 * degree, `${say}, ${what}: a jump of ${(1000 * far).toFixed(1)} mm`);
+      assert.ok(Math.abs(turn - Math.round(turn)) < .001 && sides.every(s => last.pedals[s].distanceTo(next.pedals[s]) < .001 && Math.abs(last.pedalPitch[s] - next.pedalPitch[s]) < .01 && last.hands[s].orientation.angleTo(next.hands[s].orientation) < degree && Math.abs(last.feet[s].pitch - next.feet[s].pitch) < .01), `${say}, ${what}: wheels, pedals, fists or feet jump`);
+    }
+  }
+  const late = rideOf(stand, 'left', { duration: 11, stops: [{ time: 10 }], standing: [{ time: 4, seconds: 2.1 }] });
+  assert.throws(() => planBikeMount({ ride: late, off: true, end: 'rolling' }), /in the saddle/);
+});
+
 // Fails when the foot that pushes slides over the road, the other one leaves its pedal, or
 // the wheels turn faster or slower than the bicycle goes.
 test('one foot stands on its pedal while the other one pushes off from the road', () => {

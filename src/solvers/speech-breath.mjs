@@ -18,7 +18,7 @@ export function breatheSpeech(plan) {
   const breaths = [], phrases = plan.phrases.map(phrase => ({ ...phrase })), last = phrases.at(-1)?.end;
   phrases.forEach((phrase, i) => {
     const before = phrases[i - 1]?.end ?? -Infinity, gap = phrase.start - before, spoken = phrase.start - (breaths.at(-1)?.until ?? -Infinity);
-    if (gap < (spoken > NEED ? SHORT : PAUSE)) return;
+    if (gap + 1e-6 < (spoken > NEED ? SHORT : PAUSE)) return;
     breaths.push({ until: phrase.start - EDGE, gap, phrase: i });
   });
   breaths.forEach((breath, i) => {

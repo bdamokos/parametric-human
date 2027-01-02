@@ -207,7 +207,7 @@ With an `age` the person chooses: 30% of people up to 40 years take a rolling st
 const rollOff = planBikeMount({ ride: journey, off: true, end: 'rolling' });
 ```
 
-Play the ride up to its second `rollOff.leaves`, then `evaluateBikeMount(skeleton, rollOff, seconds)` from 0. The ride has to go straight on for 3 s before its last stop.
+Play the ride up to its second `rollOff.leaves`, then `evaluateBikeMount(skeleton, rollOff, seconds)` from 0. Before the brakes of its last stop the ride needs a full turn of the cranks at full speed, straight on and in the saddle.
 
 The cranks run out with the near pedal at the bottom, and the far hand pulls its brake. The leg comes back over the rear wheel while the bicycle slows to a walk, and its foot lands on the road behind the one on the pedal. That one steps down ahead of it, the bicycle stops, and the person stands beside it with both hands on the grips. This takes about 5 s. The tails of a long coat still go a few centimetres into the saddle as the leg passes over it.
 
@@ -258,7 +258,7 @@ function pushBike(seconds, elapsed) {
 }
 ```
 
-The walk ends in the first pose of `mount`. With `ride` in place of `mount` it ends where a start from a stand begins. `route` lists the points before that, as `[x, z]` of the ground below the crank axle. With `after: true` the walk begins where the ride ends, in the last pose of getting off, and `route` lists the points that follow. The leg of the route next to the ride has to run the way the bicycle points there. `arrive.start` and `arrive.end` give `position` and `yaw` of the bicycle at both ends, and `arrive.duration` the seconds.
+The walk ends in the first pose of `mount`. With `ride` in place of `mount` it ends where a start from a stand begins. `route` lists the points before that, as `[x, z]` of the ground below the crank axle. With `after: true` the walk begins where the ride ends, in the last pose of getting off. After [getting off while the bicycle rolls](#get-off-while-the-bicycle-rolls) give that plan as `mount`, `planBikeWalk({ mount: rollOff, after: true, route })`. Here `route` lists the points that follow. The leg of the route next to the ride has to run the way the bicycle points there. `arrive.start` and `arrive.end` give `position` and `yaw` of the bicycle at both ends, and `arrive.duration` the seconds.
 
 The person walks beside the bicycle with both hands on the grips. Set `turnRadius` from 2 to 20 m (default 2.2) for the bends and `speed` from 0.4 to 1.7 m/s. The default speed is 86% of the natural walking pace, and steps get slower and shorter in a bend. `seed` and `variability` are those of [walking](solvers.md#walking).
 

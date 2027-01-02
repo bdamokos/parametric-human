@@ -99,6 +99,20 @@ for (const [family, recipe, touches] of folder ? [
   }
 });
 
+// Fails when a flat hand goes to the back of a finger from the side of the palm, or when
+// it does not face the way it is asked to on the other palm.
+test('a flat hand lies on the back of a finger, and keeps the way that it is asked to face', { skip: !folder && 'set HUMAN_BASES' }, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {}), touch = createTouch(human);
+  t.after(() => human.dispose());
+  const facing = side => handSkin(human.skeleton, side).model.palm.normal.clone().applyQuaternion(human.bones['hand_' + side[0]].getWorldQuaternion(new Quaternion()));
+  const lay = second => { const plan = touch.plan([{ hand: 'left', place: front, using: 'flat' }, { using: 'flat', ...second }], { pose: {}, rounds: 1 }), { reached, contact } = plan.tracks.at(-1); human.setPose(plan.pose(contact + .1)); human.root.updateMatrixWorld(true); assert.ok(reached); };
+  lay({ place: 'ring.middle.back' });
+  assert.ok(facing('right').dot(facing('left')) > .5, 'the palm comes from the wrong side of the finger');
+  lay({ place: 'palm', palm: [-1, 0, .3], turn: 0 });
+  const off = facing('right').angleTo(new Vector3(1, 0, .3)) * 180 / Math.PI;
+  assert.ok(off < 6, `the palm faces ${off.toFixed(0)} degrees away from where it is asked to`);
+});
+
 // A headscarf counted as hard, and the hand stopped in the air over it. The ends
 // of a scarf hang before the throat: the hand belongs in front of them.
 test('a hand lies on a headscarf and in front of a scarf', { skip: !folder && 'set HUMAN_BASES' }, async t => {
