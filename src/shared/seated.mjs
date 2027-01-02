@@ -399,7 +399,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
       return [at(r - 1, c), at(r + 1, c), parted(at(r, c - 1)) ? j : at(r, c - 1), parted(j) ? j : at(r, c + 1)];
     }));
     // A skirt goes round crossed legs as they are, without more cloth than it has.
-    return { ring, pattern, free, carriers, slide, lead, wefts, cols, loose: round ? 2 : Infinity, close: .7 * 2.4 / cols, links: weave({ cols, rows, pattern, free, parted, give, stiff }), wide: single !== 1 && weave({ cols, rows, pattern, free, parted, give: give * single, stiff }) };
+    return { ring, pattern, free, carriers, slide, lead, wefts, cols, loose: round ? 2 : 9, close: .7 * 2.4 / cols, links: weave({ cols, rows, pattern, free, parted, give, stiff }), wide: single !== 1 && weave({ cols, rows, pattern, free, parted, give: give * single, stiff }) };
   }
   const cloth = clothOf({ cols, rows, pattern, free, parted }), half = { cols: cols / 2, rows: rows / 2 };
   yield;
@@ -441,7 +441,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     // Calves that lean back need the room under the thighs.
     around(/calf/, p => { if (dot(p, up) < height) edge = Math.min(edge, dot(p, ahead) - .025); });
     edge = Math.max(edge, dot(calf, ahead) - .2);
-    return { up, ahead, hips: tuck && !lower ? hips + gap + .004 : Infinity, height: height - .003, edge, wide: Math.max(round ? .28 : .225, wide + .015), round: .04,
+    return { up, ahead, hips: lower || !tuck ? Infinity : hips + gap + .004, height: height - .003, edge, wide: Math.max(round ? .28 : .225, wide + .015), round: .04,
       // The feet stand on the floor, unless they are up in the air.
       floor: Math.min(height - .15, ...sides.map(s => dot(rest['foot_' + s].clone().applyMatrix4(set['calf_' + s]), up) - rest['foot_' + s].y)) + .012 };
   }

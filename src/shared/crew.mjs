@@ -43,7 +43,7 @@ function dismiss(member) {
 // message, most likely from a bundler that changed the function: nobody would notice, as the
 // shapes are right and only late. A page that allows no workers gives none.
 function fail(kind, message) {
-  if (message && works[kind].able) console.warn(`parametric-human: a worker failed (${message}). The page does its work, which takes longer. Keep your bundler from changing these functions.`);
+  if (message && works[kind].able) console.warn(`parametric-human: a worker failed. Did a bundler change it? ${message}`);
   works[kind].able = false;
   for (const job of queue.filter(job => job.kind === kind)) {
     queue.splice(queue.indexOf(job), 1);
@@ -114,7 +114,7 @@ function next() {
 // its own back meanwhile. So does a page that can't have them.
 let asked, made;
 export function faster(own) {
-  asked ??= Promise.resolve().then(() => import('./kernels.mjs')).then(({ begin }) => begin(solvers => { made = solvers; })).catch(() => {});
+  asked ??= (async () => (await import('./kernels.mjs')).begin(solvers => { made = solvers; }))().catch(() => {});
   return made ?? own;
 }
 
