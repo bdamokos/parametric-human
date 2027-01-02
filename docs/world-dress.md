@@ -62,7 +62,7 @@ Cut in straight lengths from one narrow bolt, with sleeves that hang down as bag
 
 `color` dyes the cloth and `obi` the sash.
 
-People who stand about fold their arms in a kimono. They put a hand on the hip in a woman’s, and in a man’s only [by name](life.md#ordinary-ways-to-stand), because the elbow can come out of the sleeve there.
+People who stand about fold their arms in a kimono. They put a hand on the hip only [by name](life.md#ordinary-ways-to-stand), because the elbow can come out of the sleeve there.
 
 ## Abaya
 

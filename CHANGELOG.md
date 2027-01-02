@@ -19,7 +19,7 @@ Clothes:
 - The front of an open coat is lit from the side it shows while its wearer gets up from the floor. Pale patches there looked like holes.
 - A garment that a page [binds itself](docs/wardrobe.md) goes along with a raised arm in less time, and skin no longer ends beneath a cap sleeve in the armpit.
 - A kilt, a sari, a kimono and an abaya [sit](docs/world-dress.md) as skirts do. The end of a sari hangs down behind somebody who kneels, and the feet of somebody on all fours or on one knee stay inside a long skirt.
-- The wide sleeves of a kimono and an abaya fall from the shoulder and hang beside the arm, and the arm stays inside when it is folded. People who stand about in them fold their arms unasked, and women in a kimono also put a hand on the hip.
+- The wide sleeves of a kimono and an abaya fall from the shoulder and hang beside the arm, and the arm stays inside when it is folded. People who stand about in them fold their arms unasked.
 - The turbans `dumalla` and `patiala` go over the tops of the ears, and the `dumalla` is a tall dome of thin layers.
 - A hijab ends at the neckline of a wheelchair cape, and the sporran of a kilt keeps its shape on a lap.
 

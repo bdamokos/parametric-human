@@ -58,7 +58,7 @@ On level ground a long wait brings a small step every minute or two. The weight 
 | `pocket` | One hand in the outermost [pocket](solvers.md#hands-in-pockets) on its side | With a pocket in reach, most often in trousers |
 | `hooked` | The thumbs hook in the waistband, or in the front pockets where a shirt hangs over it, with the fingers on the hips. One hand in some | Only by name, with trousers or a skirt |
 | `strap` | One hand on the strap of a bag | Often, with a bag |
-| `hip` | One hand on the hip | Seldom, and only by name in an abaya, a man’s kimono or a wheelchair cape |
+| `hip` | One hand on the hip | Seldom, and only by name in an abaya, a kimono or a wheelchair cape |
 
 The seed also picks which arm is on top and how long it takes. The trunk gives first, then one arm goes and the other starts before it has arrived. The upper back rounds, the shoulders close round what the hands have found, and a breath out lets them sink. Just before the arms set out, some of the weight goes over towards the other leg, and it stays there for the next few seconds. To unfold, both forearms drop at once and swing apart, sooner than they came together, then on past where they hang and back. Meanwhile the figure looks somewhere else, eyes first. People whose arms do not reach round them do something else instead.
 
