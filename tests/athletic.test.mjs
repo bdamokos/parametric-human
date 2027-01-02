@@ -141,7 +141,7 @@ test('stretches balance over what they stand on, and hands reach what they stret
       }
       if (kind === 'quad') {
         assert.ok(Math.abs(mass.x - at(human, 'foot_' + other).x) < .03, 'weight over the standing foot');
-        assert.ok(at(human, 'middle_02_' + s).distanceTo(at(human, 'foot_' + s).lerp(at(human, 'ball_' + s), .4)) < .10, 'the hand holds the foot');
+        assert.ok(at(human, 'middle_02_' + s).distanceTo(at(human, 'foot_' + s).lerp(at(human, 'ball_' + s), .4)) < .09, 'the hand holds the foot');
       }
       if (kind === 'twist') { const line = at(human, 'upperarm_l').sub(at(human, 'upperarm_r')); assert.ok(Math.abs(Math.atan2(line.z, line.x)) > .6); }
       for (const arm of Object.values(arms)) assert.ok(arm.positionError < .02, kind + ' arm misses by ' + arm.positionError);
