@@ -409,7 +409,7 @@ export function createBicycle(plan) {
     front.rotation.x = rear.rotation.x = frame.wheelAngle;
     cranks.rotation.x = frame.angle;
     for (const [side] of sides) {
-      levers[side].rotation.y = brakeLever(side, frame.brake).turn;
+      levers[side].rotation.y = brakeLever(side, frame.brake?.[side] ?? frame.brake).turn;
       pedals[side].position.copy(frame.pedals[side]);
       pedals[side].rotation.x = -(frame.pedalPitch?.[side] ?? frame.feet[side].pitch);
     }

@@ -8,7 +8,7 @@ import { steered } from '../shared/bicycle.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { checkTime, pair } from './activity-pose.mjs';
 import { BESIDE, barTurn, bicycleAt, elbowPole, leaning, legAt, poseOnBike } from './bike-pose.mjs';
-import { evaluateRoll, joinsAt, planRoll, rolledAt } from './bike-roll.mjs';
+import { evaluateRoll, joinsAt, planRoll, planRollOff, rolledAt } from './bike-roll.mjs';
 import { basis, ends, flip, lowering, standing, turns } from './bike-stance.mjs';
 import { FIST, groundAt, groundFoot, rideMoment } from './bike-moment.mjs';
 import { clamp, degree, other, sign } from './footstep-plan.mjs';
@@ -68,7 +68,7 @@ function usualStart({ off, age, seed = 0, leg, ride }) {
 // `ride` is a plan of `planBikeRide` with a stop at its start to get on, or without an
 // end to get off. The foot on the ground there tells the side.
 export function planBikeMount(options) {
-  expectOptions(options, ['ride', 'off', 'pace', 'leg', 'start', 'pushes', 'age', 'seed'], 'option for getting on a bicycle');
+  expectOptions(options, ['ride', 'off', 'pace', 'leg', 'start', 'end', 'pushes', 'age', 'seed'], 'option for getting on a bicycle');
   const { ride, off = false, pace = 1, start: begin = usualStart(options), leg = options.ride?.bike.stepThrough ? 'through' : 'over' } = options, rest = off ? ride?.rest.at(-1) : ride?.rest[0];
   expectNumbers({ pace }, 'getting on');
   if (!(pace >= .5 && pace <= 1.6)) throw RangeError('Expected a pace from 0.5 to 1.6');
@@ -76,6 +76,10 @@ export function planBikeMount(options) {
   if (leg === 'through' && !ride?.bike.stepThrough) throw RangeError('A leg passes through a low frame only: plan the ride with stepThrough: true');
   if (!rest || (off ? rest.go < Infinity || ride.duration < rest.at + .85 : rest.at >= 0)) throw RangeError(off ? 'Getting off follows a ride whose last stop has no `seconds` and lasts for 0.85 s' : 'Getting on needs a ride that begins with a stop at 0 s');
   if (!['standing', 'rolling'].includes(begin)) throw RangeError('Expected start standing or rolling');
+  if (options.end !== undefined) {
+    if (!['standing', 'rolling'].includes(options.end) || !off) throw RangeError('Expected end standing or rolling, with off: true');
+    if (options.end === 'rolling') { if (leg === 'through') throw RangeError('Getting off while rolling takes the leg over the rear wheel'); return planRollOff({ ride, pace }); }
+  }
   if (begin === 'rolling') {
     if (off || leg === 'through') throw RangeError('A rolling start is a way on, with the leg over the rear wheel');
     const { age, seed = 0, pushes = age === undefined ? 2 : 2 + (draw(keyOf('bicycle ' + seed), 1) < .5) } = options;

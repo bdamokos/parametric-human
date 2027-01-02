@@ -31,6 +31,28 @@ test('a walk, a rolling start and the ride meet in the same poses, on either sid
   }
 });
 
+// Fails when somebody jumps out of the ride into the way off, the foot that takes the road
+// slides or crosses behind the other leg, the cranks turn backwards, or nobody brakes.
+test('getting off while the bicycle rolls goes on from the ride and ends on both feet beside it', () => {
+  for (const side of sides) {
+    const ride = rideOf(stand, side, { duration: 10, stops: [{ time: 9, side }] }), plan = planBikeMount({ ride, off: true, end: 'rolling' }), name = 'ball_' + (side === 'left' ? 'r' : 'l');
+    const last = evaluateBikeRide(skeleton, ride, plan.leaves), was = places(), next = evaluateBikeMount(skeleton, plan, 0), far = Math.max(...places().map((p, i) => p.distanceTo(was[i])));
+    assert.ok(far < .002 && last.origin.distanceTo(next.origin) < .002 && Math.abs(last.speed - next.speed) < .03, `${side}: a jump of ${(1000 * far).toFixed(1)} mm out of the ride`);
+    let crank = -Infinity, print, hardest = 0;
+    const brakes = side === 'left' ? 'right' : 'left', along = v(0, 0, 1).applyQuaternion(plan.quaternion), out = v(side === 'left' ? 1 : -1, 0, 0).applyQuaternion(plan.quaternion);
+    for (let t = 0; t <= plan.duration; t += .05) {
+      const { angle, brake } = evaluateBikeMount(skeleton, plan, t), left = plan.length - t * plan.clock; places(); const ball = stand.bones[name].getWorldPosition(v());
+      assert.ok(angle >= crank - 1e-9, `${side}: the cranks turn back at ${t.toFixed(2)} s`); crank = angle;
+      assert.equal(brake[side], 0, 'the hand that turns on its grip pulls a lever'); hardest = Math.max(hardest, brake[brakes]);
+      if (left < plan.pushed && left > plan.stance[0][0]) {
+        if (!print) { const other = stand.bones['ball_' + side[0]].getWorldPosition(v()).sub(ball); assert.ok(other.dot(along) > .1 && Math.abs(other.dot(out)) < .09, `${side}: the foot comes down away from its place behind the other one`); }
+        print ??= ball; assert.ok(ball.distanceTo(print) < .003, `${side}: the foot slides at ${t.toFixed(2)} s`);
+      }
+    }
+    const end = evaluateBikeMount(skeleton, plan, plan.duration); assert.ok(hardest > .75 && next.brake[brakes] === 0 && end.brake[brakes] === 0, `${side}: the far hand does not brake, or does not let go`); assert.ok(print && end.speed === 0 && sides.every(s => end.feet[s].planted));
+  }
+});
+
 // Fails when the foot that pushes slides over the road, the other one leaves its pedal, or
 // the wheels turn faster or slower than the bicycle goes.
 test('one foot stands on its pedal while the other one pushes off from the road', () => {
