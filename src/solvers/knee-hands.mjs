@@ -63,16 +63,16 @@ export function layHands(human, pose, spots, { scale, yaw = 0 }) {
 
 // Which hand goes where. The upper knee lies on the side of the lower leg, or far out
 // on its own.
-export function spotsOn({ over, under }, across, vary) {
+export function spotsOn({ over, under }, across, vary, skirt) {
   const upper = over[0], out = signOf(over);
   if (across) return {
     [over]: { bone: 'thigh_' + upper, to: 'calf_' + upper, share: vary(23, .92, .01, .9, .94), along: [.1 * out, 0, .8], front: -.3 },
     [under]: { bone: 'calf_' + upper, to: 'foot_' + upper, share: vary(24, .48, .03, .42, .54), along: [.5 * out, 0, 1], front: .6 },
   };
-  // A little towards the front, where the fingers bend down round the knee. Right on top they
-  // can lie flat on a skirt, and the other hand finds no hold on them but the tips of its own.
+  // On a skirt a little towards the front, where the fingers bend down round the knee. Right on top
+  // they can lie flat on it, and the other hand finds no hold on them but the tips of its own.
   return {
-    [under]: { bone: 'thigh_' + upper, to: 'calf_' + upper, share: vary(26, .92, .02, .88, .95), along: [.55 * out, 0, .8], front: .25 },
+    [under]: { bone: 'thigh_' + upper, to: 'calf_' + upper, share: vary(26, .92, .02, .88, .95), along: [.55 * out, 0, .8], front: skirt ? .25 : 0 },
     [over]: 'hand',
   };
 }

@@ -252,14 +252,14 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   if (legsOver) {
     // One hand lies over the upper knee, the other one on its back, or over the
     // shin that lies across. An arm on an armrest stays there.
-    const spots = spotsOn(legsOver, across, vary);
+    const spots = spotsOn(legsOver, across, vary, skirt);
     if (use === 'armrests') {
       const handRest = Object.fromEntries(rails.map(side => [side, { rail: armrests[side] }]));
       human.setPose({ ...pose, handRest });
       pose.handRest = holdLap(human.skeleton, handRest);
       for (const side of rails) delete spots[side];
       // Nothing is left to lie on.
-      if (Object.values(spots)[0] === 'hand') spots[legsOver.over] = spotsOn(legsOver, false, vary)[legsOver.under];
+      if (Object.values(spots)[0] === 'hand') spots[legsOver.over] = spotsOn(legsOver, false, vary, skirt)[legsOver.under];
     }
     const { reached, bare, pose: laid } = layHands(human, pose, spots, { scale, yaw: root.yaw });
     if (bare === false && hands) throw new RangeError(`This figure has no skin under its clothes for hands: '${hands}' on crossed legs. Use 'clasp' or 'crossed', or leave hands out`);
