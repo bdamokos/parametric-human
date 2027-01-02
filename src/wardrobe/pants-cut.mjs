@@ -201,7 +201,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     z += hang;
     if (anchor) anchor.p.z += hang;
     const nx = lerp(sin(a), u, below), nz = lerp(cos(a), v, below);
-    let fullness = lift, light = tone, relief = lift, overlap = 0, pleat = 0;
+    let fullness = lift, light = tone, relief = lift, overlap = 0, pleat = 0, ridge = 0;
     // On the bent lap the scoop opens sideways. Pushing its lip
     // forward a second time would fold the front through the lining.
     if (linen && drop > 0 && t >= .125 && t <= 1) relief = 0;
@@ -219,7 +219,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       const crease = t => .0036 * bell(t / .032) + .0043 * bell(t / .145);
       const press = smoothstep(drop, .048, .175) * (1 - .40 * bell((s - .014) / .062))
         * (1 - .51 * bell((h - cuff - .041) / .040));
-      fullness += press * (crease(t) + .76 * crease(t - 2) * smoothstep(d, fork, fork + .148));
+      fullness += ridge = press * (crease(t) + .76 * crease(t - 2) * smoothstep(d, fork, fork + .148));
     } else if (pressed) {
       // Two knife pleats release into the front grain. Only the longer
       // one continues through the knee as a narrow pressed edge.
@@ -239,7 +239,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       const edge = bell(t / .036) + .75 * bell((t - 2) / .041);
       const press = smoothstep(drop, .076, .248) * (1 - .61 * bell((h - cuff - .044) / .042))
         * (1 - .55 * bell((s - .022) / .064));
-      fullness += (.0035 * edge + .0031 * bell(t / .15)) * press;
+      fullness += ridge = (.0035 * edge + .0031 * bell(t / .15)) * press;
       z += .004 * bell((t - 2.04 + .36 * drop) / .038) * first;
       if (anchor) {
         anchor.p.x += sign * overlap;
@@ -363,7 +363,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     if (fit.panel) color.lerp(knit, smoothstep(fit.panel(a) - d, -.009, .009));
     if (!detail && wash > 0) color.addScalar(.012 * wash);
     const result = bind(leg, x, y, z, anchor);
-    const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, lift, aside: sign * nx * lift, ahead: nz * lift, overlap: sign * overlap, pleat, t, crumple: [sign * nx * crumple, nz * crumple] } : null;
+    const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, lift, aside: sign * nx * lift, ahead: nz * lift, overlap: sign * overlap, pleat, ridge: [sign * nx * ridge, nz * ridge], t, crumple: [sign * nx * crumple, nz * crumple] } : null;
     if (stitchData && spec.fold) stitchData.fold = spec.fold(fit, leg, t, d);
     const beltData = y > .029 ? null : { x: sign * x, d: y, t };
     const hemData = fit.stack && h < span + fade ? { leg, h, t } : null;
