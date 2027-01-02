@@ -131,7 +131,8 @@ export function knuckleStrength(knuckle, frames, bone, parent) {
   read(frames, bone, to);
   turned.copy(along).applyQuaternion(to).applyQuaternion(between.copy(from).invert());
   knuckle.bend = atan2(turned.dot(pad), turned.dot(along));
-  return smooth(.6, 1.25, knuckle.bend);
+  // A hand at rest curls up to 41 degrees and needs none of this.
+  return smooth(.75, 1.25, knuckle.bend);
 }
 
 // Visits every point of a bent knuckle with its place on the curve and how far
