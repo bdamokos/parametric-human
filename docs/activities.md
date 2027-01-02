@@ -209,7 +209,7 @@ const rollOff = planBikeMount({ ride: journey, off: true, end: 'rolling' });
 
 Play the ride up to its second `rollOff.leaves`, then `evaluateBikeMount(skeleton, rollOff, seconds)` from 0. Before the brakes of its last stop the ride needs a full turn of the cranks at full speed, straight on and in the saddle.
 
-The cranks run out with the near pedal at the bottom, and the far hand pulls its brake. The leg comes back over the rear wheel while the bicycle slows to a walk, and its foot lands on the road behind the one on the pedal. That one steps down ahead of it, the bicycle stops, and the person stands beside it with both hands on the grips. This takes about 5 s. The tails of a long coat still go a few centimetres into the saddle as the leg passes over it.
+The cranks run out with the near pedal at the bottom, and the far hand pulls its brake: `frame.brake` is `{ left, right }` here. The leg comes back over the rear wheel while the bicycle slows to a walk, and its foot lands on the road behind the one on the pedal. That one steps down ahead of it, the bicycle stops, and the person stands beside it with both hands on the grips. This takes about 5 s. The tails of a long coat still go a few centimetres into the saddle as the leg passes over it.
 
 ## Skirts and long coats on a bicycle
 
