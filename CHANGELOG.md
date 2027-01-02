@@ -7,6 +7,7 @@ Everyday life:
 - Two hands [laid together](docs/touch.md#two-hands) as in prayer now cover each other, finger on finger and thumb beside thumb. The second one used to lie up to 4 cm lower, its thumb spread wide.
 - A tall person bends forward behind a [shopping trolley](docs/pushing.md) and walks behind its bar, no longer with the bar at the belly.
 - Somebody can [get off a bicycle that still rolls](docs/activities.md#get-off-while-the-bicycle-rolls): `planBikeMount({ ride, off: true, end: 'rolling' })` brakes with the far hand, brings the leg back over the rear wheel and walks the last steps beside it.
+- The green packet lies inside the basket of a full [shopping trolley](docs/pushing.md). It stuck out at the back.
 - Whoever holds a key lays the side of the index finger on its bow.
 - In the [quad stretch](docs/terrain-athletic.md) the hand lies closer round the foot.
 
