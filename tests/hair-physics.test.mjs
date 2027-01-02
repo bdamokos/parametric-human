@@ -59,6 +59,15 @@ test('a chain rests on its targets, swings behind a sudden move and settles agai
   assert.throws(() => createChainSolver([{ points }]).step(NaN), TypeError);
 });
 
+// Fails when a ground that throws once while hair settles on it changes every later step.
+test('a folded lock that lies steps as before after its ground has thrown', () => {
+  const points = Array.from({ length: 9 }, (_, j) => [.03 * Math.min(j, 8 - j), .005, j < 5 ? 0 : .01]); let broken = true;
+  const [one, other] = [() => { if (broken) throw new Error('no ground'); return 0; }, () => 0].map(ground => createChainSolver([{ points }], { ground }));
+  assert.throws(() => one.settle(), /no ground/); broken = false;
+  for (const solver of [one, other]) { solver.reset(); for (let i = 0; i < 10; i++) solver.step(1 / 60); }
+  assert.deepEqual([...one.positions], [...other.positions]);
+});
+
 test('a collider never pushes the styled shape and always stops a moving chain', () => {
   const points = Array.from({ length: 9 }, (_, j) => [0, 1.7 - .03 * j, 0]);
   // The first ball overlaps the rest shape. The second waits beside it.

@@ -235,7 +235,7 @@ test('loose cloth lies the same way in a pose, whatever came before it', on, asy
     const human = assembleHuman(base, { wardrobe: outfits[outfit] }), motion = createGarmentMotion(human), loose = human.lod[0].filter(m => m.userData.sewn);
     assert.ok(loose.length, outfit + ' has loose cloth');
     const read = pose => { human.setPose(pose); human.root.updateMatrixWorld(true); motion.settle(); return loose.map(m => m.geometry.attributes.position.array.slice()); };
-    const poses = [{ surfaceY: 0 }, reach, { joints: both('shoulder', { abduct: 60 }) }], there = poses.map(read), back = [...poses].reverse().map(read).reverse();
+    const poses = [{ surfaceY: 0 }, reach, { joints: both('shoulder', { abduct: 60 }) }, planSitting(human, { seat: .45, seed: 5 }).pose, { joints: both('elbow', { flex: 100 }) }], there = poses.map(read), back = [...poses].reverse().map(read).reverse();
     there.forEach((meshes, n) => meshes.forEach((points, k) => {
       let most = 0;
       points.forEach((v, i) => { most = Math.max(most, Math.abs(v - back[n][k][i])); });

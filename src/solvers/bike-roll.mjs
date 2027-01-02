@@ -94,11 +94,12 @@ const OFF = {
   board: [1.38, 1.84], rise: [.65, 1.85], hips: [[.55, [.38, 0]], [1.2, [.35, -.1]], [1.82, [.25, -.15]]],
 };
 // The last second before the brakes at which the near pedal is on its way down, so that the
-// cranks run out with it at the bottom.
-function leavesAt({ read }, rest, low) {
-  const last = rest.brake - .05, rate = t => (read.crank(t) - read.crank(t - .05)) / .05, left = t => ((low - read.crank(t)) % TAU + TAU) % TAU;
-  for (let t = last; t > Math.max(.1, last - 3); t -= 1 / HZ) if (rate(t) > 1 && left(t) > 2.4 && left(t) < 2.7) return { leaves: t, rate: rate(t), far: left(t) };
-  throw RangeError('Getting off while rolling needs 3 s of riding straight on before the last stop');
+// cranks run out with it at the bottom. Both feet are on the pedals by then, and no bend
+// and no stretch out of the saddle comes after it.
+function leavesAt(ride, rest, low) {
+  const { read } = ride, before = ride.rest.at(-2), first = before ? joinsAt(before) : .1, last = rest.brake - .05, rate = t => (read.crank(t) - read.crank(t - .05)) / .05, left = t => ((low - read.crank(t)) % TAU + TAU) % TAU;
+  for (let t = last; t > first && !ride.up(t) && !ride.falling(t); t -= 1 / HZ) if (rate(t) > 1 && left(t) > 2.4 && left(t) < 2.7) return { leaves: t, rate: rate(t), far: left(t) };
+  throw RangeError(`Getting off while rolling needs a full turn of the cranks at full speed, straight on and in the saddle, before the brakes of the last stop at ${rest.brake.toFixed(1)} s`);
 }
 export function planRollOff({ ride, pace }) {
   const { rig, L, bike } = ride, rest = ride.rest.at(-1), { side, k } = rest, way = other(side), low = ROLL.low * degree - phaseOf(side, 0);

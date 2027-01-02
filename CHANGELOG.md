@@ -19,8 +19,9 @@ Clothes:
 - The front of an open coat is lit from the side it shows while its wearer gets up from the floor. Pale patches there looked like holes.
 - A garment that a page [binds itself](docs/wardrobe.md) goes along with a raised arm in less time, and skin no longer ends beneath a cap sleeve in the armpit.
 - A kilt, a sari, a kimono and an abaya [sit](docs/world-dress.md) as skirts do. The end of a sari hangs down behind somebody who kneels, and the feet of somebody on all fours or on one knee stay inside a long skirt.
+- In a kilt, a kimono or an abaya, [`planSitting`](docs/sitting.md#crossed-legs) and `planLounging` refuse `ankle_over_knee` with a `RangeError`, as in other skirts, and `planLounging` takes `knee_over_knee` only after a call of `enableSeatedFolds()`.
 - The wide sleeves of a kimono and an abaya fall from the shoulder and hang beside the arm, and the arm stays inside when it is folded. People who stand about in them fold their arms unasked.
-- The turbans `dumalla` and `patiala` go over the tops of the ears, and the `dumalla` is a tall dome of thin layers.
+- The turbans `dumalla` and `patiala` go over the tops of the ears, and the `dumalla` is a tall dome of thin layers. Its `trim` now dyes the cloth that shows at the brow.
 - A hijab ends at the neckline of a wheelchair cape, and the sporran of a kilt keeps its shape on a lap.
 
 Faces, hands and hair:

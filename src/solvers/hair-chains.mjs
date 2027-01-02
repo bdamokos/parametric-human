@@ -951,14 +951,17 @@ export function createChainSolver(chains, {
     // First without friction, down to where it lies safely. A lock left on the
     // edge of a pack would slip off at the next shrug.
     settling = true;
-    for (let k = steps; k > 0; k--) {
-      loose = k > .3 * steps;
-      if (k % 8 === 0 || k === steps) nearby(h * 8);
-      leeway.fill(0);
-      advance(1, true);
+    try {
+      for (let k = steps; k > 0; k--) {
+        loose = k > .3 * steps;
+        if (k % 8 === 0 || k === steps) nearby(h * 8);
+        leeway.fill(0);
+        advance(1, true);
+      }
+    } finally {
+      loose = settling = false;
     }
     prev.set(pos);
-    settling = false;
     // In bed, on until it lies still as a breathing body keeps it. Otherwise a lock
     // would still creep out from under the neck afterwards.
     if (bed) {
