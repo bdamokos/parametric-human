@@ -203,6 +203,13 @@ function hermite(t, a, b, start, end) {
   return blend(a, b, smooth(t)) + t * (1 - t) * (start * (1 - t) - end * t);
 }
 
+// From `a` to `b` with a rate that leaves at `start` per unit, holds and comes
+// to rest. A cubic that starts slowly has to be faster in the middle; this is not.
+function steady(t, a, b, start, rise = .15, fall = .3) {
+  const ran = x => clamp(x) ** 3 * (1 - clamp(x) / 2), rate = (b - a - start * rise / 2) / (1 - (rise + fall) / 2);
+  return a + start * t + (rate - start) * (Math.max(0, t - rise) + rise * ran(t / rise)) - rate * fall * ran((t - 1 + fall) / fall);
+}
+
 // A rounded bare heel and a square boot lower the ankle at different
 // rates. Estimate the first part of heel roll using the measured change
 // in height and the forward travel projected along the inclined shin.
@@ -527,14 +534,16 @@ function body(rig, plan, frame) {
       // A knee swings high after a push from behind, not out of a short step.
       const pushed = p.step.kind === 'walk' && p.prev?.roll ? clamp(1.1 * p.prev.push / p.prev.gait.toeOff) : 0;
       const peak = p.gait.swing * blend(.71, 1, pushed);
-      // Without that push the knee goes on as it moved on the ground.
+      // After a full push-off the knee goes on as it moved on the ground. After
+      // a weak one it is nearly straight and starts quickly, as before.
       const { step } = p, duration = step.land - step.lift;
       let angle;
       if (t < BENT) {
         const lift = flexAt(rig, plan, step, 'lift');
         const speed = (lift - flexAt(rig, plan, step, 'lift', FLEX_SAMPLE)) / FLEX_SAMPLE;
-        const gives = blend(clamp(speed * (BENT * duration), -10, 45), 45, smooth(pushed));
-        angle = hermite(t / BENT, lift, peak, gives, 0);
+        const ground = speed * (BENT * duration);
+        angle = pushed < 1 ? hermite(t / BENT, lift, peak, blend(clamp(ground, -10, 45), 45, smooth(pushed)), 0)
+          : steady(t / BENT, lift, peak, clamp(ground, -10, 90));
       } else {
         // The standing leg takes over at heel strike. Match its rate of
         // flexion to avoid a sudden change as the heel accepts weight.
