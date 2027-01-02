@@ -134,7 +134,7 @@ function reachLimit(arm, target) {
 // closing on a different diagonal before giving up on the placement.
 function* purchases(human, side, handle, parts, motion) {
   const rail = handle.style === 'wrap' && handle.part.horizontal && !handle.part.yaw;
-  const tips = handle.style === 'lateral' ? [15, 11, 18, 27, 38, 45, 0]
+  const tips = handle.style === 'lateral' ? [15, 11, 18, 13, 16, 19, 27, 38, 45, 0]
     : handle.style === 'press' ? [15, 30, 45, 0]
     : motion.type === 'sip' ? [-10, -18, -26, 0, 12, 20, 30]
     : handle.style === 'loop' && handle.thumbRest ? [10, 20, 30]
