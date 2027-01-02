@@ -24,7 +24,7 @@ function start(source, heard, failed) {
   }
   const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' })), worker = new Worker(url);
   worker.onmessage = ({ data }) => heard(data);
-  worker.onerror = event => { event.preventDefault?.(); failed(); };
+  worker.onerror = event => { event.preventDefault?.(); failed(event); };
   worker.onmessageerror = failed;
   return { post(data) { worker.postMessage(data); }, rest() {}, stop() { worker.terminate(); URL.revokeObjectURL(url); } };
 }
@@ -39,8 +39,11 @@ function dismiss(member) {
   members.splice(members.indexOf(member), 1);
   member.worker.stop();
 }
-// A crew that can't do its work is not asked again.
-function fail(kind) {
+// A crew that can't do its work is not asked again. An error in the work itself has a
+// message, most likely from a bundler that changed the function: nobody would notice, as the
+// shapes are right and only late. A page that allows no workers gives none.
+function fail(kind, message) {
+  if (message && works[kind].able) console.warn(`parametric-human: a worker failed (${message}). The page does its work, which takes longer. Keep your bundler from changing these functions.`);
   works[kind].able = false;
   for (const job of queue.filter(job => job.kind === kind)) {
     queue.splice(queue.indexOf(job), 1);
@@ -66,13 +69,13 @@ port.onmessage = ({ data: { kind, module, data, open, piece, last } }) => {
     member.worker.rest();
     if (job) end(job, out);
     next();
-  }, () => {
+  }, why => {
     // It may fail more than once, or leave because it was dismissed.
     if (!members.includes(member)) return;
     const { job } = member;
     dismiss(member);
     if (job) {
-      fail(job.kind);
+      fail(job.kind, why?.message);
       end(job, null);
     }
     next();

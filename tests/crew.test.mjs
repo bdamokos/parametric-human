@@ -92,7 +92,7 @@ test('a worker that fails or leaves frees whoever waits and nobody else from the
   };
   Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8, configurable: true });
   t.after(() => { threads.Worker = Worker; delete navigator.hardwareConcurrency; });
-  const { crewOf } = await import('../src/shared/crew.mjs?alone'), sound = crewOf('work');
+  const { crewOf } = await import('../src/shared/crew.mjs?alone'), sound = crewOf('work'), { mock } = t.mock.method(console, 'warn', () => {});
   for (const event of ['error', 'messageerror', 'exit']) {
     const lost = crewOf('work').send(event), kept = sound.send('sound');
     const [bad, good] = [event, 'sound'].map(data => workers.findLast(worker => worker.data === data));
@@ -105,6 +105,13 @@ test('a worker that fails or leaves frees whoever waits and nobody else from the
     good.emit('message', 1);
     assert.equal(again.result, 1);
   }
+  // A page that allows no workers says so itself. Only an error in the work is worth a word, and one.
+  assert.equal(mock.callCount(), 0);
+  const broken = crewOf('work'), both = ['one', 'two'].map(data => broken.send(data));
+  for (const data of ['one', 'two']) workers.findLast(worker => worker.data === data).emit('error', new ReferenceError('helper is not defined'));
+  assert.ok(both.every(({ done, result }) => done && result === null));
+  assert.equal(broken.send('three'), null);
+  assert.deepEqual(mock.calls.map(({ arguments: [text] }) => /helper is not defined/.test(text)), [true]);
 });
 
 // A loop without a pause never hears from a worker. It went on asking whether
