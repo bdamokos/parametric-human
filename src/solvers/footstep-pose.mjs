@@ -205,7 +205,7 @@ function hermite(t, a, b, start, end) {
 
 // From `a` to `b` with a rate that leaves at `start` per unit, holds and comes
 // to rest. A cubic that starts slowly has to be faster in the middle; this is not.
-function steady(t, a, b, start, rise = .15, fall = .3) {
+function steady(t, a, b, start, rise = .35, fall = .3) {
   const ran = x => clamp(x) ** 3 * (1 - clamp(x) / 2), rate = (b - a - start * rise / 2) / (1 - (rise + fall) / 2);
   return a + start * t + (rate - start) * (Math.max(0, t - rise) + rise * ran(t / rise)) - rate * fall * ran((t - 1 + fall) / fall);
 }
