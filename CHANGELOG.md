@@ -14,7 +14,6 @@ Everyday life:
 Clothes:
 
 - The folds and the hem of a skirt fall straight down beside the upper thigh of somebody who sits with [crossed legs](docs/sitting.md). They used to roll up under it.
-- The seat of trousers stays round in a long stride. A dark hollow showed beside the middle seam, on the side of the leg behind, and the back pockets slanted when a thigh came up.
 - The pressed crease of trousers lies flat on the thighs of somebody who sits cross-legged.
 - The front of an open coat is lit from the side it shows while its wearer gets up from the floor. Pale patches there looked like holes.
 - A garment that a page [binds itself](docs/wardrobe.md) goes along with a raised arm in less time, and skin no longer ends beneath a cap sleeve in the armpit.
