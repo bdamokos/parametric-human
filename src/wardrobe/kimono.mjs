@@ -121,7 +121,7 @@ function collar(ctx, lie, style) {
 }
 
 const turned = [[0, 0], [.004, .75], [.016, 1], [.984, 1], [.996, .75], [1, 0]];
-function sash(ctx, { low, high, dye, tilt = 0, thick = .0055 }) {
+function sash(ctx, { low, high, dye, tilt = 0, thick = .0055, off = .007 }) {
   const { grid, figure, body, belt, geometry, level, simple } = ctx, arm = armTest(figure, body), skin = clothedPositions(body), points = [], q = geometry.attributes.position;
   for (let i = 0; i < q.count; i++) if (abs(q.getX(i)) < ctx.shoulder.x * 1.02) points.push(new Vector3().fromBufferAttribute(q, i));
   for (let i = 0; i < skin.length / 3; i++) if (!arm(i)) {
@@ -131,7 +131,7 @@ function sash(ctx, { low, high, dye, tilt = 0, thick = .0055 }) {
   const middle = new Vector3(0, 0, ctx.shoulder.z), cut = (y0, y1) => girdle(points, middle, belt + y0, belt + y1);
   const parts = [cut(low - .01 - abs(tilt), lerp(low, high, .4)), cut(lerp(low, high, .3), lerp(low, high, .7)), cut(lerp(low, high, .6), high + .004)];
   // Tied tight, it is nearly as wide above as below.
-  const radius = (a, v) => { const all = parts.map(r => r(a)), most = max(...all); return lerp(most, v < .5 ? lerp(all[0], all[1], 2 * v) : lerp(all[1], all[2], 2 * v - 1), .55) + .007; };
+  const radius = (a, v) => { const all = parts.map(r => r(a)), most = max(...all); return lerp(most, v < .5 ? lerp(all[0], all[1], 2 * v) : lerp(all[1], all[2], 2 * v - 1), .55) + off; };
   const at = (a, v, h) => { const r = radius(a, clamp(v, 0, 1)) + h; return new Vector3(r * sin(a), belt + lerp(low, high, v) - tilt * cos(a), middle.z + r * cos(a)); };
   const cols = simple || level ? 44 : 96, crease = (a, v) => .0009 * sin(9 * v + 2 * sin(a * 2)) * sin(PI * v);
   grid(cols, turned.length + 7, (u, k) => {
@@ -217,7 +217,7 @@ function* tied(figure, material) {
 
 const cloth = { color: '#5d6f86', weave: 'crepe', lining: '#d9cbb0' };
 const bodice = {
-  ease: .015, neck: -.010, vee: .052, veeWidth: .062, collared: true, whole: true, reach: .4,
+  dropped: true, ease: .015, neck: -.010, vee: .052, veeWidth: .062, collared: true, whole: true, reach: .4,
   decorate(ctx) {
     const style = styleOf(ctx.figure, ctx.options), women = style === 'women', lie = outside([ctx.mesh]);
     const dye = new Color(ctx.options.obi ?? (women ? '#b8964f' : '#2b2f38'));
@@ -228,7 +228,8 @@ const bodice = {
       const at = sash(ctx, { low: -.035, high: .118, dye });
       cords(ctx, at, new Color('#8c3b3a'), new Color('#e2c9bd'));
       later(at, drum);
-    } else later(sash(ctx, { low: -.072, high: .016, dye, tilt: .022, thick: .0045 }), shell);
+    // On the hips the cloth below stretches when the wearer sits down.
+    } else later(sash(ctx, { low: -.072, high: .016, dye, tilt: .022, thick: .0045, off: .012 }), shell);
   },
 };
 const cuts = Object.fromEntries(styles.map(style => [style, skirt({

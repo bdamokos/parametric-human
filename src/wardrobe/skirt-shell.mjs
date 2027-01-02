@@ -327,7 +327,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   }
   yield;
   // Fastenings and appliqués share the panel's fit and pose corrections.
-  const wrap = pattern.cut === 'wrap', ties = [], tails = [];
+  const wrap = pattern.cut === 'wrap', ties = [], tails = [], sheet = indices.length;
   details((cols, rows, at, tailLength) => {
     const start = positions.length / 3;
     if (wrap && figure.atLeast('cloth', 'woven')) ties.push([start, cols, rows]);
@@ -346,6 +346,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   geometry.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4));
   geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
   geometry.setIndex(indices);
+  geometry.userData.sheet = sheet;
   geometry.computeVertexNormals();
   if (wear) styling.wearSkirt(figure, geometry, fit, pattern, wear);
   if (draft.whole) evenSeam(geometry, rim, seams, figure.lod[level].find(m => m.material.name === 'Garment_top'));

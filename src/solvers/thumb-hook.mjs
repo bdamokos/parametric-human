@@ -25,7 +25,7 @@ export function waistbandOf(figure, side, level, cut) {
   const s = side[0], sewn = pocketsOf(figure).find(p => p.slot === 'bottom' && p.level === level && p.side === s);
   const mesh = sewn?.shells[0].mesh ?? figure.lod[level].find(m => m.material.name === 'Garment_bottom');
   if (!mesh) return null;
-  const { geometry } = mesh, index = geometry.userData.sewnIndex ?? geometry.index, faces = sewn?.shells[0].faces ?? index.count, p = cut.get(mesh) ?? geometry.attributes.position.array;
+  const { geometry } = mesh, index = geometry.userData.sewnIndex ?? geometry.index, faces = sewn?.shells[0].faces ?? geometry.userData.sheet ?? index.count, p = cut.get(mesh) ?? geometry.attributes.position.array;
   const { skeleton } = figure, hip = new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.findIndex(b => b.name === 'thigh_' + s)].clone().invert());
   const axis = sewn?.axis ?? { x: .55 * hip.x, z: hip.z - .005 }, way = s === 'l' ? 1 : -1;
   // A stitch of the edge has none above it.
@@ -42,7 +42,7 @@ export function waistbandOf(figure, side, level, cut) {
   edge = edge.filter(e => !edge.some(o => o !== e && Math.abs(o.at[0] - e.at[0]) < .0025 && o.at[2] > e.at[2]));
   if (edge.length < 4) return null;
   return {
-    name: 'waistband', rim: true, slot: 'bottom', side: s, level, shells: [{ mesh, faces }], axis, lining: sewn?.lining, heading: .38, entry: .62, reach: .16, cloth: { spread: .05, edge: 5 },
+    name: 'waistband', rim: true, slot: 'bottom', side: s, level, shells: [{ mesh, faces }], axis, lining: sewn?.lining, heading: .38, entry: .62, reach: .16, cloth: { spread: .05, edge: 5 }, trims: geometry.userData.sheet ? .002 : 0,
     mouth: edge.map(({ i }) => [p[3 * i], p[3 * i + 1] - 3e-4, p[3 * i + 2]]),
   };
 }

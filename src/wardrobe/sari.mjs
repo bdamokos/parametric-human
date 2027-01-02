@@ -4,7 +4,7 @@
 // a blouse and a petticoat. docs/world-dress.md tells where this comes from.
 import { Color, MathUtils, Vector3 } from 'three';
 import { library as standard } from '../library/default.mjs';
-import { bodyRounds } from '../shared/body-rounds.mjs';
+import { bodyRounds, patternPoint } from '../shared/body-rounds.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { looseSheet, onSheet } from '../shared/loose-sheet.mjs';
 import { clothBehind } from './cloth-behind.mjs';
@@ -253,6 +253,7 @@ function* hangingEnd({ figure, own, shells, under, skirts, material, main, trim,
   const arm = [rounds.rod('upperarm_l', 'lowerarm_l'), rounds.rod('lowerarm_l', 'hand_l')].map(r => rounds.rods.indexOf(r));
   // Standing, and on a seat, where it lies on the thighs too.
   const sleeve = arm.map(n => [n, .008, .3]), [standing, seated] = [sleeve, [...sleeve, ...thighs.map(n => [n, .012])]].map(list => rounds.nearby(across * down, .012, list));
+  const lowest = Object.entries({ ball: .02, calf: .05, hand: .03 }).flatMap(([name, thick]) => ['_l', '_r'].map(side => ({ bone: index(name + side), at: patternPoint(figure, name + side), thick })));
   const pelvis = index('pelvis'), o = [0, 0, 0], w = [0, 0, 0], back = new Vector3(), left = new Vector3(), dir = new Vector3(), g = new Vector3();
   const beside = max(...rounds.ovals.slice(0, 6).map(o => o.wide)) + .06;
   function settle(gravity, level = 0) {
@@ -264,9 +265,12 @@ function* hangingEnd({ figure, own, shells, under, skirts, material, main, trim,
     body.follow(pelvis, 1, 0, 0, w); left.set(w[0] - o[0], w[1] - o[1], w[2] - o[2]);
     const P = sheet.points, pins = held.map(({ id, p }) => { body.carry(id, p.x, p.y, p.z, w, 0); return new Vector3(...w); });
     held.forEach(({ k }, n) => pins[n].toArray(P, 3 * k));
-    // On a seat the end lies beside the hip: the seat is where the thighs rest.
-    const forth = back.clone().negate(), legs = thighs.map(n => rounds.posed(n)), sat = max(...legs.map(r => { dir.set(r[3], r[4], r[5]).normalize(); return 1 - smoothstep(dir.dot(g), .35, .75); }));
+    // On a seat the end lies beside the hip: the seat is where the thighs rest. One knee
+    // up is a step or somebody who kneels.
+    const forth = back.clone().negate(), legs = thighs.map(n => rounds.posed(n)), sat = min(...legs.map(r => { dir.set(r[3], r[4], r[5]).normalize(); return 1 - smoothstep(dir.dot(g), .35, .75); }));
     const seat = max(...legs.map((r, n) => r[0] * g.x + r[1] * g.y + r[2] * g.z + rounds.rods[thighs[n]].ra));
+    // On all fours it would reach through the floor, which is where the lowest joint rests.
+    const ground = max(...lowest.map(({ bone, at, thick }) => { body.follow(bone, at.x, at.y, at.z, w); return w[0] * g.x + w[1] * g.y + w[2] * g.z + thick; }));
     back.addScaledVector(g, -back.dot(g)).normalize();
     forth.copy(back).negate();
     left.addScaledVector(g, -left.dot(g)).normalize();
@@ -288,14 +292,11 @@ function* hangingEnd({ figure, own, shells, under, skirts, material, main, trim,
     const clear = (P, k, before) => {
       near.clear(P, k, before);
       if (sat <= .5) skirt.clear(P, k, .015);
-      if (sat > .5) {
-        const under = P[k] * g.x + P[k + 1] * g.y + P[k + 2] * g.z - (seat - .004);
-        if (under > 0) {
-          for (let c = 0; c < 3; c++) P[k + c] = before[k + c] + .15 * (P[k + c] - before[k + c]);
-          const rest = P[k] * g.x + P[k + 1] * g.y + P[k + 2] * g.z - (seat - .004);
-          if (rest > 0) { P[k] -= rest * g.x; P[k + 1] -= rest * g.y; P[k + 2] -= rest * g.z; }
-        }
-      }
+      const bed = (sat > .5 ? seat : ground) - .004;
+      if (P[k] * g.x + P[k + 1] * g.y + P[k + 2] * g.z <= bed) return;
+      for (let c = 0; c < 3; c++) P[k + c] = before[k + c] + .15 * (P[k + c] - before[k + c]);
+      const rest = P[k] * g.x + P[k + 1] * g.y + P[k + 2] * g.z - bed;
+      if (rest > 0) { P[k] -= rest * g.x; P[k + 1] -= rest * g.y; P[k + 2] -= rest * g.z; }
     };
     sheet.settle(g, { clear, steps: 30, sweeps: 3, fall: .025 });
   }

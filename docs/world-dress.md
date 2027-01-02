@@ -30,7 +30,7 @@ Every piece fits both adult bases. The notes below say who usually wears it, so 
 
 Wide sleeves, the end of the sari and the cape hang freely. They are laid anew in every pose, over the arms, the lap and the clothes below, and lie the same way each time that pose comes back.
 
-Laying them is work for every frame, on top of what the skirts and trousers of the figure take: 4 to 6 ms for the cape, for the two sleeves of the kimono or the abaya, or for the end of the sari, measured with Node.js on an Intel Core Ultra 9 185H that was busy with other work. A figure that does not move costs nothing. For a crowd, or for a phone, take the sari with its end tucked in.
+Laying them is work for every frame, on top of what the skirts and trousers of the figure take: 4 to 7 ms for the cape, for the two sleeves of the kimono or the abaya, or for the end of the sari, measured with Node.js on an Intel Core Ultra 9 185H that was busy with other work. A figure that does not move costs nothing. For a crowd, or for a phone, take the sari with its end tucked in.
 
 ## Sari
 
@@ -62,9 +62,11 @@ Cut in straight lengths from one narrow bolt, with sleeves that hang down as bag
 
 `color` dyes the cloth and `obi` the sash.
 
+People who stand about fold their arms in a kimono. They put a hand on the hip in a woman’s, and in a man’s only [by name](life.md#ordinary-ways-to-stand), because the elbow can come out of the sleeve there.
+
 ## Abaya
 
-A loose robe that some Muslim women wear over their clothes when they go out, in the Gulf usually black. This is the shoulder abaya with sleeves that widen towards the hand, closed in front. It can be worn with a headscarf, which is an accessory of its own: [`hijab`](accessories.md#with-hair). `trim` colours the thread along the front and the sleeves.
+A loose robe that some Muslim women wear over their clothes when they go out, in the Gulf usually black. This is the shoulder abaya with sleeves that widen towards the hand, closed in front. It can be worn with a headscarf, which is an accessory of its own: [`hijab`](accessories.md#with-hair). `trim` colours the thread along the front and the sleeves. People fold their arms in it, and put a hand on the hip only [by name](life.md#ordinary-ways-to-stand), because that crumples the sleeve.
 
 ## Kilt
 
@@ -76,7 +78,7 @@ The tartan is made from `color`, `second` and `trim` and belongs to no clan, dis
 
 Long in front to cover the lap and the knees, short at the sides and the back, so that it stays clear of the wheels and nobody sits on it. No arm has to go through a sleeve, and the hands are free for the rims. Pairs of magnets under the flap close the front. The stitched squares show where they sit. `trim` colours the band along the hem, a pale one that shows up in the dark. Wear it over a top without a hood.
 
-The cape is cut wider than a half circle, so that it falls in folds and drapes over a raised arm. It follows the shoulders and hangs from there.
+The cape is cut wider than a half circle, so that it falls in folds and drapes over a raised arm. It follows the shoulders and hangs from there. A `hijab` worn with it ends at its neckline.
 
 The [`easy_jacket`](wardrobe.md#dressing-for-a-seated-pose) also closes with magnets when you set `closure: 'magnets'`.
 
@@ -89,8 +91,8 @@ The [`turban`](accessories.md#with-hair) can be tied in four ways with `style`.
 | `style` | Shape |
 | --- | --- |
 | `crossed` | Turns that cross at the brow. The default |
-| `dumalla` | Round and tall, wound from two cloths, of which `trim` can dye the second. Worn by Sikh men and women |
-| `patiala` | *Patiala shahi*, a Sikh style from the Punjab: clear, even layers, the *larrs*, on both sides, which meet above the brow. A turban with layers on one side only is a style of its own. `trim` dyes the under-turban that shows at the brow |
+| `dumalla` | A tall dome of thin, tight layers over the ears, wound from two cloths. `trim` dyes the first one, which shows at the brow. Worn by Sikh men and women |
+| `patiala` | *Patiala shahi*, a Sikh style from the Punjab: clear, even layers, the *larrs*, on both sides, which meet above the brow and cover the ears. A turban with layers on one side only is a style of its own. `trim` dyes the under-turban that shows at the brow |
 | `safa` | Twisted coils as worn in Rajasthan, with one end down the back. `trim` dyes the stripes |
 
 For Sikhs the turban, or *dastar*, is an article of faith and covers uncut hair. Do not put a hat over it, and do not use it as fancy dress.

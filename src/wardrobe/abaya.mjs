@@ -26,7 +26,7 @@ const robe = skirt({
   ...cloth, cut: 'robe', length: 1.94, flare: .085, folds: 7, amplitude: .013, band: .018, loose: true,
   bodice: {
     // The sleeve of the dress beneath covers the forearm when a hand is raised.
-    long: true, sleeve: .92, ease: .021, neck: -.004, collared: true, whole: true, finishDetails: holdCollar,
+    long: true, dropped: true, sleeve: .92, ease: .021, neck: -.004, collared: true, whole: true, finishDetails: holdCollar,
     decorate(ctx) {
       standingCollar(ctx, { height: .019, throat: .015, dye: ctx.main, edge: ctx.trim });
       lines(ctx);

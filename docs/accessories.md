@@ -271,7 +271,7 @@ Every colour option takes a Three.js colour.
 | --- | --- | --- |
 | `lens` | All glasses and sunglasses | Lens tint. The sunglasses have one by default. |
 | `pattern` | `glasses`, `rectangle_acetate`, `cat_eye`, `browline`, `bold_acetate` | `solid`, `tortoise`, `crystal` or `matte`. The default is `tortoise` on `rectangle_acetate`, `crystal` on `cat_eye`, `matte` on `browline` and `solid` on the others. |
-| `style` | `hijab` | `draped` (default) brings one end across the chest to the opposite shoulder. `tucked` ends at the neckline. |
+| `style` | `hijab` | `draped` (default) brings one end across the chest to the opposite shoulder. `tucked` ends at the neckline. With a `wheelchair_cape` it always ends there. |
 | `trim` | `hijab` | Colour of the undercap at the forehead. The default is a slightly darker shade of the scarf colour. |
 | `style` | `kippah` | `knitted` (default) or `velvet` |
 | `trim` | `kippah`, `kufi` | Colour of the pattern on the knitted rim or of the embroidery |

@@ -274,8 +274,23 @@ function leg(figure, side, fit) {
     const correction = min(push, give - travel);
     if (correction > 0) delta.addScaledVector(normal, correction);
   }
+  // A foot inside the skirt, from the ankle to the toes and to the heel. Cloth on a lap goes
+  // with the thighs and the shins, and a foot that points down or back comes through it.
+  const way = new Vector3(), out = new Vector3();
+  function tread(p, delta, side, front, depth, laid) {
+    out.set(.06 * side, 0, .12 * front);
+    for (const end of [toe, heel]) {
+      way.subVectors(end, ankle);
+      normal.copy(p).add(delta).sub(ankle).add(out);
+      normal.addScaledVector(way, -clamp(normal.dot(way) / way.lengthSq(), 0, 1));
+      const distance = normal.length();
+      normal.divideScalar(max(1e-6, distance));
+      const into = .072 + depth - distance + normal.dot(out);
+      if (into > -.02) delta.addScaledVector(normal, laid * min(.16, into > .02 ? into : (into + .02) ** 2 / .08));
+    }
+  }
   return {
-    ankle, thigh, hip, shin, joints: { a: hip, b: knee, f: ankle, toe, heel },
+    tread, ankle, thigh, hip, shin, joints: { a: hip, b: knee, f: ankle, toe, heel },
     update(toPattern) {
       hip.setFromMatrixPosition(upper.matrixWorld).applyMatrix4(toPattern);
       knee.setFromMatrixPosition(lower.matrixWorld).applyMatrix4(toPattern);
@@ -412,9 +427,11 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared, wh
     // those of a sitter. With the feet together it lies on a lap sooner, and on the
     // floor where that has laid it.
     const [low, high] = [left, right].map(leg => MathUtils.radToDeg(Math.atan2(leg.thigh.z, -leg.thigh.y))).sort((a, b) => a - b);
-    // Who bows over the front leg to get up does not raise it.
-    const bow = MathUtils.radToDeg(Math.atan2(gravity.z, -gravity.y)), up = high - max(0, bow) * (1 - smoothstep(bow, 40, 60));
-    const sits = max(smoothstep(up, 96, 116), smoothstep(up, 62, 86) * smoothstep(low, 20, 40), smoothstep(low, 42, 62),
+    // Who bows over the front leg to get up does not raise it, nor the knee on the floor
+    // behind it.
+    const bow = MathUtils.radToDeg(Math.atan2(gravity.z, -gravity.y)), bent = max(0, bow) * (1 - smoothstep(bow, 40, 60)), up = high - bent;
+    const back = low - bent * smoothstep(sqrt(split2), .35, .6);
+    const sits = max(smoothstep(up, 96, 116), smoothstep(up, 62, 86) * smoothstep(back, 20, 40), smoothstep(back, 42, 62),
       smoothstep(low, ...lapOnset) * (1 - smoothstep(split2, .12 ** 2, .3 ** 2)));
     const laid = frame.laid = microgravity ? 0 : state?.floor ? 1 : sits;
     const walking = split2 / (.11 ** 2 + split2) * (1 - laid), hung = microgravity ? 0 : walking;
@@ -526,6 +543,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared, wh
       }
       contact(nodes[i]);
       if (whole && lap) beside(nodes[i], lap);
+      if (laid && !state?.floor && d > rise + thigh) for (const leg of [left, right]) leg.tread(p, delta, side, front, nodes[i].depth, laid);
       if (relief) {
         p.add(delta).toArray(posed, 3 * i);
         continue;
