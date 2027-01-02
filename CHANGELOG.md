@@ -58,6 +58,9 @@ Speed:
 - There is nothing to set up. A page with a `script-src` policy needs `'wasm-unsafe-eval'` for the compiled loops, and with esbuild `kernels.wasm` has to lie next to the bundle. Without them clothes are solved in JavaScript as before. In esbuild, `splitting` keeps the 32 KB around the loops out of the first file.
 - When a worker that [solves cloth](docs/drape.md) fails, the console says so once and what to do. The page does the work itself, as before, only later: a bundler that changes the functions of the package can cause that.
 - The fingers of a hanging hand curl together instead of fanning out.
+- Children and teenagers round their lips in "oo" and "o", with a small dark opening in place of a slit full of teeth.
+- The rows of their teeth nearly meet in *sh*, without a black band between them.
+- `human.mouth.opening` gives the gap that shows between the lips. It used to measure deeper between them, and gave up to twice as much for "ee" and "oo".
 
 ## 0.4.0 (1 January 2027)
 

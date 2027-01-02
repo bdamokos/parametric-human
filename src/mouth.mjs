@@ -147,7 +147,7 @@ export function* createMouth(figure) {
       result ??= own;
     }
     for (const smoother of cheekNormals) smoother.update(weights);
-    Object.assign(state, { jaw: angle, seal: result.seal, bite: result.bite, opening: Math.max(...result.open) }, tongue.solve(posture, hinge));
+    Object.assign(state, { jaw: angle, seal: result.seal, bite: result.bite, opening: result.opening }, tongue.solve(posture, hinge));
     light(result);
     for (const throat of throats) throat(swallow);
     for (const name of chain.slice(1)) place(name);
