@@ -190,11 +190,12 @@ export function rigBlock(figure, fit) {
     const delta = z - hip.z, weight = smoothstep(d, fit.band ?? .027, fit.release ?? .087);
     if (anchor) p.lerp(anchor.p, 1 - weight);
     const rear = smoothstep(-delta, -.076, .075);
-    const hipWeight = smoothstep(d, .035 + .06 * rear, lerp(fork + .081, fork + .034, rear));
+    const seat = smoothstep(-delta, .03, .09);
+    const hipWeight = smoothstep(d, .035 + .06 * seat, lerp(fork + .081, fork + .034, rear));
     const s = d - cap, span = .091 + .165 * rear;
     const bend = clamp(.5 + .5 * s / span, 0, 1);
     const shin = fit.shorts ? 0 : lerp(smoothstep(bend, 0, 1), chord(bend), .90 * rear);
-    const spread = lerp(smoothstep(x, 0, .079 + .03 * rear), 1, smoothstep(d, fork + .039, fork + .137));
+    const spread = lerp(smoothstep(x, 0, .079 + .03 * seat), 1, smoothstep(d, fork + .039, fork + .137));
     const side = .5 * (1 + sign * spread);
     const weights = new Map();
     function add(i, w) { if (w > 0) weights.set(i, (weights.get(i) ?? 0) + w); }
