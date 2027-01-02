@@ -69,8 +69,10 @@ export function spotsOn({ over, under }, across, vary) {
     [over]: { bone: 'thigh_' + upper, to: 'calf_' + upper, share: vary(23, .92, .01, .9, .94), along: [.1 * out, 0, .8], front: -.3 },
     [under]: { bone: 'calf_' + upper, to: 'foot_' + upper, share: vary(24, .48, .03, .42, .54), along: [.5 * out, 0, 1], front: .6 },
   };
+  // A little towards the front, where the fingers bend down round the knee. Right on top they
+  // can lie flat on a skirt, and the other hand finds no hold on them but the tips of its own.
   return {
-    [under]: { bone: 'thigh_' + upper, to: 'calf_' + upper, share: vary(26, .92, .02, .88, .95), along: [.55 * out, 0, .8] },
+    [under]: { bone: 'thigh_' + upper, to: 'calf_' + upper, share: vary(26, .92, .02, .88, .95), along: [.55 * out, 0, .8], front: .25 },
     [over]: 'hand',
   };
 }
