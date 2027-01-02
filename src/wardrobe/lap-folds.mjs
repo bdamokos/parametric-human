@@ -37,9 +37,18 @@ export function useLapFoldData(data) {
   nets = null;
 }
 
+// A letter for each value: how far it is from what its neighbours on the ring and on the
+// course above make of it. Those letters are nearly all the same few, which packs well.
+export const zero = 79, guess = (values, k) => (values[k - 3] ?? 0) + (values[k - 3 * net.round] ?? 0) - (values[k - 3 * net.round - 3] ?? 0);
+export function unpacked(text) {
+  const values = new Int8Array(text.length);
+  for (let k = 0; k < values.length; k++) values[k] = text.charCodeAt(k) - zero + guess(values, k);
+  return values;
+}
+
 function read() {
   if (nets) return nets;
-  const bytes = Uint8Array.from(atob(stored), c => c.charCodeAt(0)), values = new Int8Array(bytes.buffer), size = 3 * courses * net.round;
+  const values = unpacked(stored), size = 3 * courses * net.round;
   return nets = [values.subarray(0, size), values.subarray(size, 2 * size)];
 }
 // The same folds seen in a mirror, so that not every pair of trousers creases alike.
