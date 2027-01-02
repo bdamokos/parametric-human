@@ -180,8 +180,9 @@ const point = [0, 0, 0], way = [0, 0, 0, 0], place = new Vector3(), blend = new 
 // and `sideOf` may tell on which side of one a stitch is. `turned` is the angle of a
 // place above the net. `below` are the nets that
 // it lies on, and `sewnOn` the meshes as { mesh, level } that it goes on into
-// above. In short steps.
-export function* makingNet(human, body, floorY, { panels, sewnOn = [], top, length: given, sewn: sewnTo, own, vents = [], sideOf, turned = (x, d, z) => atan2(x, z), lets = false, lifts = true, below = [], threads: threadsOf, bend = [0, 0] }) {
+// above. Where a thigh lifts an `open` front its facing goes with the seam.
+// In short steps.
+export function* makingNet(human, body, floorY, { panels, sewnOn = [], top, length: given, sewn: sewnTo, own, vents = [], sideOf, turned = (x, d, z) => atan2(x, z), lets = false, lifts = true, open = false, below = [], threads: threadsOf, bend = [0, 0] }) {
   const chair = body.seat, { skeleton } = human, weight = weightOf(human), worn = wornLevels.get(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y, main = panels.find(p => p.level === 0) ?? panels[0], { cloth, belt } = main;
   // Vents fall between two threads.
   const turn = vents.length ? .5 : 0, net = a => { const u = ((a / (2 * PI) + .5) * AROUND - turn) % AROUND; return u < 0 ? u + AROUND : u; };
@@ -229,7 +230,22 @@ export function* makingNet(human, body, floorY, { panels, sewnOn = [], top, leng
     })
       .filter(({ id }) => full[3 * id + 1] < belt + RIM && ![0, 1, 2, 3].some(k => arms[skinIndex.getComponent(id, k)] && skinWeight.getComponent(id, k)));
   };
-  for (const rider of riders) rider.edge = edgeOf(rider.mesh, rider.full, rider.above);
+  // An open front goes with what it is sewn to, and so do its first stitches, which hang
+  // on the net with no share yet. The facing behind the waist goes into the seam where
+  // that leaves it, or it would stand out beside the front.
+  const spotAt = (full, id) => [0, 1, 2].map(e => round(2000 * full[3 * id + e])).join(), seams = open && new Set(worn.quietly(() => sewnOn.flatMap(({ mesh }) => { const full = asCut(mesh) ?? mesh.geometry.attributes.position.array; return Array.from({ length: full.length / 3 }, (_, id) => spotAt(full, id)); })));
+  for (const rider of riders) {
+    if (!open) { rider.edge = edgeOf(rider.mesh, rider.full, rider.above); continue; }
+    const spots = Array.from({ length: rider.full.length / 3 }, (_, id) => spotAt(rider.full, id)), isSeam = id => seams.has(spots[id]), seam = edgeOf(rider.mesh, rider.full, rider.above.filter(isSeam)), index = rider.mesh.geometry.index.array;
+    // Along the cloth, as the fronts lie over each other.
+    const loose = new Set(rider.above.map(id => spots[id])), threads = [], ends = new Map(seam.map(({ id }) => [spots[id], id]));
+    for (let k = 0; k < index.length; k++) { const a = spots[index[k]], b = spots[index[k % 3 === 2 ? k - 2 : k + 1]]; if (loose.has(a) && loose.has(b)) threads.push([a, b], [b, a]); }
+    for (let size = 0; size < ends.size;) {
+      size = ends.size;
+      for (const [b, id] of threads.filter(([a, b]) => ends.has(a) && !ends.has(b)).map(([a, b]) => [b, ends.get(a)])) if (!ends.has(b)) ends.set(b, id);
+    }
+    rider.edge = [...seam, ...edgeOf(rider.mesh, rider.full, rider.ids.filter((_, n) => !rider.own[n])), ...edgeOf(rider.mesh, rider.full, rider.above.filter(id => !isSeam(id))).map(facing => ({ ...facing, to: ends.get(spots[facing.id]) }))];
+  }
   if (chair && !chair.quick) for (const rider of riders) { rider.clear = cornersOf(rider); rider.world = new Float64Array(3 * rider.count); }
   const rims = worn.quietly(() => sewnOn.map(({ mesh, level }) => {
     const full = asCut(mesh) ?? mesh.geometry.attributes.position.array;
@@ -351,6 +367,12 @@ export function* makingNet(human, body, floorY, { panels, sewnOn = [], top, leng
   // The net itself, and how it falls.
   const data = { kind: lets ? 'skirt' : 'tails', floorY, weight, length, rows, held, top, high, belt, turn, breaks: breaks.map(({ i, row }) => ({ i, row })), scale, bend, rest, E, S, tight, loose, hangs, free, deep, proud };
   const core = netOf(data, body, below), { posed, folds, seek, outOf, rests, deepest, beneath, homes } = core;
+  // The stitches of an open front that can turn over on the way, and their faces.
+  if (open) for (const sheet of [...riders, ...rims]) {
+    const { array } = sheet.mesh.geometry.index, { ids = [], cells } = sheet;
+    sheet.turns = new Set([...sheet.edge.map(({ id }) => id), ...Array.from(ids).filter((_, n) => cells[4 * n] < folds)]);
+    sheet.faces = Uint32Array.from(array).filter((_, k) => { const a = k - k % 3; return [a, a + 1, a + 2].some(c => sheet.turns.has(array[c])); });
+  }
   // The nodes of the nets above this one which each of its own nodes lies under.
   const above = [], over = beneath.map(({ inner }) => { const covers = new Int32Array(inner.count); inner.above.push({ get net() { return cloths; }, covers }); return { covers }; });
 
@@ -678,7 +700,7 @@ export function* makingNet(human, body, floorY, { panels, sewnOn = [], top, leng
     // `sat` is how much of its final place cloth on a seat has, from 0 to 1.
     wear(level, a, b, u, sat) {
       for (const rider of riders) if (rider.level === level) put(rider, sat);
-      for (const rim of rims) if (rim.level === level) { keep(rim); lift(rim); }
+      for (const rim of rims) if (rim.level === level) { keep(rim); lift(rim); relight(rim); }
     },
     undo,
   };
@@ -719,6 +741,36 @@ export function* makingNet(human, body, floorY, { panels, sewnOn = [], top, leng
     }
   }
 
+  // What has turned over is lit from its other side, or it would shine pale. A stitch on
+  // the fold keeps its light, as some of the cloth around it is lit well.
+  function relight({ mesh, turns, faces }) {
+    if (!faces) return;
+    const { attributes } = mesh.geometry, { array: P } = attributes.position, { array: N } = attributes.normal, side = new Vector3(), spots = new Map(), lit = new Map();
+    const spot = id => {
+      if (!spots.has(id)) {
+        weigh(blend.elements, attributes, id, 1);
+        spots.set(id, new Vector3().fromArray(P, 3 * id).applyMatrix4(blend));
+        if (turns.has(id)) lit.set(id, { now: new Vector3().fromArray(N, 3 * id).transformDirection(blend), sum: new Vector3(), well: 0, all: 0 });
+      }
+      return spots.get(id);
+    };
+    for (let k = 0; k < faces.length; k += 3) {
+      const a = spot(faces[k]), way = place.subVectors(spot(faces[k + 1]), a).cross(side.subVectors(spot(faces[k + 2]), a));
+      for (let e = 0; e < 3; e++) {
+        const at = lit.get(faces[k + e]);
+        if (!at) continue;
+        const by = way.dot(at.now);
+        at.sum.add(way); at.well += max(0, by); at.all += abs(by);
+      }
+    }
+    for (const [id, { now, sum, well, all }] of lit) {
+      const by = all && 1 - ease(well / all, 0, .3);
+      if (!by) continue;
+      weigh(blend.elements, attributes, id, 1);
+      now.lerp(sum.normalize(), by).transformDirection(blend.invert()).toArray(N, 3 * id);
+    }
+  }
+
   // To `undo` what is drawn.
   function keep({ mesh, copy }) {
     const { position, normal } = mesh.geometry.attributes, P = position.array, N = normal.array;
@@ -733,12 +785,19 @@ export function* makingNet(human, body, floorY, { panels, sewnOn = [], top, leng
   function lift({ mesh, edge }) {
     if (!lifts) return;
     const { attributes } = mesh.geometry, P = attributes.position.array;
-    for (const { id, a, b, f } of edge) {
+    for (const { id, a, b, f, to } of edge) {
       const [x, y, z] = [0, 1, 2].map(e => (1 - f) * raised[3 * a + e] + f * raised[3 * b + e]);
       if (!(abs(x) + abs(y) + abs(z) > 1e-5)) continue;
       weigh(blend.elements, attributes, id, 1);
       place.fromArray(P, 3 * id).applyMatrix4(blend).toArray(point);
-      if (slipOut(x, y, z)) place.fromArray(point).applyMatrix4(back.copy(blend).invert()).toArray(P, 3 * id);
+      if (to != null) {
+        // The seam itself has gone already.
+        const own = point.slice(), part = ease(sqrt(x * x + y * y + z * z), .001, .01);
+        weigh(back.elements, attributes, to, 1);
+        place.fromArray(P, 3 * to).applyMatrix4(back).toArray(point);
+        for (let e = 0; e < 3; e++) point[e] = own[e] + part * (point[e] - own[e]);
+      }
+      if (to != null || slipOut(x, y, z)) place.fromArray(point).applyMatrix4(back.copy(blend).invert()).toArray(P, 3 * id);
     }
   }
 
@@ -824,5 +883,6 @@ export function* makingNet(human, body, floorY, { panels, sewnOn = [], top, leng
       place.set(x, y, z).multiplyScalar(sat).applyMatrix3(joints.setFromMatrix4(blend).invert());
       P[3 * ids[n]] += place.x; P[3 * ids[n] + 1] += place.y; P[3 * ids[n] + 2] += place.z;
     });
+    relight(rider);
   }
 }

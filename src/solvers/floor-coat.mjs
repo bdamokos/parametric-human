@@ -90,7 +90,7 @@ export function* makingFloorCoats(human, body, floorY, below) {
     const sewnOn = worn.quietly(() => seamsOf(human, panels));
     yield;
     nets.push(yield* makingNet(human, body, floorY, { panels: worn.quietly(() => panels.map(p => ({ mesh: p.mesh, level: p.data.level, cloth: clothOf(p, turn), belt: p.data.belt, centre: p.data.centre }))),
-      sewnOn, top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, lap }, vent) => vent.a ? lap : front, below: [...below, ...nets], threads, bend: BEND }));
+      sewnOn, top: TOP, sewn: SEWN, own: [TOP, .06], turned: turn, open: Boolean(turn), vents: worn.quietly(() => ventsOf(main, turn)), sideOf: ({ front, lap }, vent) => vent.a ? lap : front, below: [...below, ...nets], threads, bend: BEND }));
   }
   return nets;
 }

@@ -6,7 +6,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { FLOOR_POSTURES, createFloorPosture } from 'parametric-human/solvers/floor-postures';
+import { FLOOR_POSTURES, createFloorPosture, floorToStand } from 'parametric-human/solvers/floor-postures';
 import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
 import { placed } from './support/showing.mjs';
 
@@ -64,6 +64,45 @@ test('the vents of an open coat part on the floor, and no cloth spans them', { s
       assert.ok(most < .1, `${id}, ${posture}: cloth is drawn out by ${Math.round(1000 * most)} mm`);
       own.dispose();
       human.setPose({ surfaceY: 0 });
+    }
+    human.dispose();
+  }
+});
+
+// A thigh that comes up lifts the front of a coat off its own facing, which turns
+// over and, lit from its old side, shone pale through the cloth as if that were torn.
+test('an open coat is lit from the side it shows while the wearer gets up', { skip }, async () => {
+  const [a, b, c, n, way] = Array.from({ length: 5 }, () => new Vector3());
+  for (const sex of ['male', 'female']) {
+    const human = assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), { level: 'live', wardrobe: ['henley', 'chinos', { id: 'peacoat', open: true }, 'derby'] }), coat = human.lod[0].filter(mesh => mesh.material.name === 'Garment_outerwear');
+    // The area of the cloth that is lit from behind, in square centimetres.
+    const wrong = () => {
+      human.root.updateMatrixWorld(true);
+      return 1e4 * coat.reduce((sum, mesh) => {
+        const { index: { array: faces }, attributes: { position, normal } } = mesh.geometry, points = placed(mesh);
+        // Where each stitch would be a millimetre further out.
+        const { array } = position, own = array.slice();
+        for (let k = 0; k < array.length; k++) array[k] += .001 * normal.array[k];
+        const out = placed(mesh);
+        array.set(own);
+        for (let k = 0; k < faces.length; k += 3) {
+          [a, b, c].forEach((p, e) => p.fromArray(points, 3 * faces[k + e]));
+          way.subVectors(b, a).cross(c.sub(a));
+          n.set(0, 0, 0);
+          for (let e = 0; e < 3; e++) n.add(b.fromArray(out, 3 * faces[k + e]).sub(c.fromArray(points, 3 * faces[k + e])));
+          if (way.dot(n) < -.3 * way.length() * n.length()) sum += way.length() / 2;
+        }
+        return sum;
+      }, 0);
+    };
+    human.setPose({ surfaceY: 0 });
+    const stands = wrong();
+    const up = floorToStand(human, { from: 'cross_legged' });
+    for (const share of [.45, .55]) {
+      up.sample(share * up.duration);
+      // It was 500 to 1100 while the turned cloth kept its old light.
+      const more = wrong() - stands;
+      assert.ok(more < 300, `${sex}, ${share} of the way up: ${Math.round(more)} square centimetres are lit from behind`);
     }
     human.dispose();
   }
