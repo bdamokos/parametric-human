@@ -154,25 +154,6 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
   });
 
-  // The index finger pointed ahead while the little one curled up, so that a hand
-  // seen from the side in a walk looked like a claw. People curl all four about
-  // as far: 12 degrees apart in Lee and Jung (2014).
-  test(file + ' hangs its fingers together, none pointing ahead of the others', async t => {
-    const h = assembleHuman(await loadHuman(join(folder, file)));
-    t.after(() => h.dispose());
-    h.setPose({});
-    h.root.updateMatrixWorld(true);
-    const at = name => h.bones[name].getWorldPosition(new Vector3());
-    for (const [s, side] of [['l', 'left'], ['r', 'right']]) {
-      const { normal, along: distal } = handModel(h.skeleton, side).palm, ahead = v => v.clone().transformDirection(h.bones['hand_' + s].matrixWorld);
-      const [front, along] = [normal, distal].map(ahead), points = FINGERS.map(name => {
-        const end = at(name + '_03_' + s).sub(at(name + '_02_' + s));
-        return Math.atan2(end.dot(front), end.dot(along)) * 180 / Math.PI;
-      });
-      assert.ok(Math.max(...points) - Math.min(...points) < 20, `${side} fingers point ${points.map(Math.round)} degrees off the palm`);
-    }
-  });
-
   test(file + ' keeps the thumb beside a flat or open palm', async t => {
     const h = assembleHuman(await loadHuman(join(folder, file)));
     t.after(() => h.dispose());

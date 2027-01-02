@@ -33,7 +33,7 @@ const firm = 400, air = .003;
 const steady = 4000;
 // Metres a second above which a wrist gives way in time as well, unless its
 // target is that fast, and the price of a second at one metre a second more.
-const brisk = 1.9, hurry = .5;
+const brisk = 1.9, hurry = .3;
 // The wrist would rather keep its place than the elbow, in metres a radian.
 const elbowPrice = .05, turning = .7;
 // Shares of its depth to which a sleeve gives where something meets it: at

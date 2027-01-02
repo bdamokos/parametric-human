@@ -59,9 +59,9 @@ The knuckles lie within 3 mm of [`handAnatomy`](../src/solvers/grip-hand.mjs) in
 
 ## Resting hands
 
-`human.setPose({})` hangs each hand with its four fingers together: they curl almost equally, each a little more than the one before it, and the thumb lies beside the index finger. `solveFingerGrasp(skeleton, side, 'relaxed')` gives the same hand in any pose.
+`human.setPose({})` hangs each hand in a cascade: every finger bends a little more than the one before it, and the thumb lies beside the index finger. `solveFingerGrasp(skeleton, side, 'relaxed')` gives the same hand in any pose.
 
-The angles follow two studies. Lee and Jung (2014) measured a hanging arm, Varghese et al. (2020) the supported hands of people who do no heavy work with them. In both the four fingers end within about 12° of each other. Without the fold of the palm, the rig stays within 5° of the second study at every joint. The fingers lie side by side, as close as the skin of each base allows. Fingers beside a ring move apart to make room for it.
+The angles follow the mean of a hanging arm in Lee and Jung (2014). The rig stays within 5° of each mean and uses the difference to let the curl rise from finger to finger. The fingers lie side by side, as close as the skin of each base allows. Fingers beside a ring move apart to make room for it.
 
 Loose fingers follow the wrist, because their tendons run across it. Bent back by 40°, it curls the index finger by another 12°, 17° and 6° from knuckle to tip, and bent forward it opens the finger as much. This holds for hanging arms, for arms posed by `joints` without `fingers`, for idling and for talking hands. Fingers that hold, touch, point or sign, and fingers you pose yourself, keep their angles.
 
@@ -71,12 +71,12 @@ In a crowd, give each person hands of their own with a whole number as seed: `as
 
 | Finger | Knuckle | Middle joint | End joint |
 | --- | --- | --- | --- |
-| Index | 27 (27, 25) | 36 (26, 36) | 12 (10, 13) |
-| Middle | 28 (32, 29) | 40 (27, 38) | 12 (10, 14) |
-| Ring | 28 (24, 26) | 41 (32, 42) | 13 (8, 14) |
-| Little | 28 (29, 23) | 41 (34, 40) | 15 (12, 16) |
+| Index | 23 (27) | 23 (26) | 8 (10) |
+| Middle | 28 (32) | 27 (27) | 10 (10) |
+| Ring | 28 (24) | 34 (32) | 12 (8) |
+| Little | 32 (29) | 38 (34) | 15 (12) |
 
-Rig in degrees, the two measured means in brackets. The palm fold adds 2° to the ring finger and 5° to the little finger.
+Rig in degrees, measured mean in brackets. The palm fold adds 2° to the ring finger and 5° to the little finger.
 
 ## Handshapes
 
@@ -265,6 +265,5 @@ A plugin that shapes the skin itself adds a generator function to `figure.reshap
 - N. Hamann et al. (2014), *J. Hand Surgery Am.* 39(11), 2161–2167, [doi:10.1016/j.jhsa.2014.08.012](https://doi.org/10.1016/j.jhsa.2014.08.012). Turning of the thumb knuckle about its own axis.
 - L.-C. Kuo et al. (2014), *BioMed Research International*, 157295, [doi:10.1155/2014/157295](https://doi.org/10.1155/2014/157295). The thumb base while pinching, in CT scans. Its introduction quotes 40 to 50° of axial rotation from earlier studies.
 - K.-S. Lee and M.-C. Jung (2014), *Int. J. Occupational Safety and Ergonomics* 20(1), 91–101, [doi:10.1080/10803548.2014.11077038](https://doi.org/10.1080/10803548.2014.11077038). Resting angles of the fingers.
-- J. G. Varghese et al. (2020), *J. Clinical and Diagnostic Research* 14(5), YC01–YC07, [doi:10.7860/JCDR/2020/43340.13677](https://doi.org/10.7860/JCDR/2020/43340.13677). Resting angles of the fingers in 500 people.
 - K.-S. Lee and M.-C. Jung (2015), *Safety and Health at Work* 6(1), 9–17, [doi:10.1016/j.shaw.2014.09.002](https://doi.org/10.1016/j.shaw.2014.09.002). Ranges of motion from seven studies.
 - B. K. Mohamed Ibrahim et al. (2024), *Indian J. Plastic Surgery* 57(4), 248–255, [doi:10.1055/s-0044-1788593](https://doi.org/10.1055/s-0044-1788593). Active range of motion of the fingers in 195 people.

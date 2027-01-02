@@ -27,7 +27,6 @@ Faces, hands and hair:
 
 - [Breath before a phrase](docs/speech.md#breath) (`parametric-human/solvers/speech-breath`): speakers breathe in through parted lips before they talk and in longer pauses, and chest and belly sink as the words come.
 - `human.mouth.opening` gives the gap that shows between the lips. It used to measure deeper between them, and gave up to twice as much for "ee" and "oo". Code that compares it with a fixed number may need a smaller one.
-- The fingers of a hanging hand curl together instead of fanning out.
 - Long hair on a [bed](docs/hair-physics.md#lying-down) no longer folds back on itself, and comes to rest in less than half the time.
 
 Walking:

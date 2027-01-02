@@ -19,14 +19,9 @@ const HEEL = .012;
 // which the fingers turn inwards.
 const THIGHS = [{ along: .6, inward: .006, turn: 13 }, { along: .49, inward: .014, turn: 24 }];
 
-// Fingers laid on the other hand bend further from the index to the little one,
-// as the back of the hand below falls away: knuckle, middle and end joint.
-const LAID = { index: [23, 23, 8], middle: [28, 27, 10], ring: [28, 34, 12], pinky: [32, 38, 15] };
-const curled = (more, thumb) => Object.fromEntries(Object.entries(HANDSHAPES.relaxed.angles).map(([digit, joints]) => {
-  if (digit === 'thumb') return [digit, { ...joints, ...thumb }];
-  const [mcp, pip, dip] = LAID[digit].map((angle, i) => angle + more[i]);
-  return [digit, { ...joints, mcp, pip, dip, spread: 0 }];
-}));
+// Fingers that curl a little more than those of a hand in the air.
+const curled = (more, thumb) => Object.fromEntries(Object.entries(HANDSHAPES.relaxed.angles).map(([digit, joints]) => [digit,
+  digit === 'thumb' ? { ...joints, ...thumb } : { ...joints, mcp: joints.mcp + more[0], pip: joints.pip + more[1], dip: joints.dip + more[2], spread: 0 }]));
 const LOWER = curled([4, 27, 14], {}), UPPER = curled([8, 16, 8], { abduct: 6, flex: 8 });
 // Before they close over the hand below.
 const STRAIGHT = curled([-16, -14, -4], { abduct: 6, flex: 8 });
