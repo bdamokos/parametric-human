@@ -176,8 +176,7 @@ function chord(b) {
 
 // A broad blend across the inside of a bend lets cloth span the hollow.
 // The helper joint holds the outside of the kneecap at the half angle.
-// Across the fly and seat both thighs carry a share of the centre seam. The upper seat
-// stays with the pelvis, or a stride would draw a dark hollow beside the seam.
+// Across the fly and seat both thighs carry a share of the centre seam.
 export function rigBlock(figure, fit) {
   const { legs, belt, cap, fork } = fit;
   const joint = key => figure.skeleton.bones.indexOf(figure.bones[key]);
@@ -190,12 +189,11 @@ export function rigBlock(figure, fit) {
     const delta = z - hip.z, weight = smoothstep(d, fit.band ?? .027, fit.release ?? .087);
     if (anchor) p.lerp(anchor.p, 1 - weight);
     const rear = smoothstep(-delta, -.076, .075);
-    const seat = smoothstep(-delta, .03, .09);
-    const hipWeight = smoothstep(d, .035 + .06 * seat, lerp(fork + .081, fork + .034, rear));
+    const hipWeight = smoothstep(d, .035, lerp(fork + .081, fork + .034, rear));
     const s = d - cap, span = .091 + .165 * rear;
     const bend = clamp(.5 + .5 * s / span, 0, 1);
     const shin = fit.shorts ? 0 : lerp(smoothstep(bend, 0, 1), chord(bend), .90 * rear);
-    const spread = lerp(smoothstep(x, 0, .079 + .03 * seat), 1, smoothstep(d, fork + .039, fork + .137));
+    const spread = lerp(smoothstep(x, 0, .079), 1, smoothstep(d, fork + .039, fork + .137));
     const side = .5 * (1 + sign * spread);
     const weights = new Map();
     function add(i, w) { if (w > 0) weights.set(i, (weights.get(i) ?? 0) + w); }
