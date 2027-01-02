@@ -339,7 +339,7 @@ function* drape(net, tubes, bent, frames, [raise, flex, , one], scene, begin) {
     }), wide * (k - first));
     if (k % 8 === 7) yield;
   }
-  const { ring, pattern, free, slide, lead, wefts, cols, close } = net, { ends, links } = one !== undefined && net.wide || net.links;
+  const { ring, pattern, free, slide, lead, wefts, cols, close } = net, { ends, links } = one < net.loose && net.wide || net.links;
   const cloth = { ring, pattern, free, ...net.carriers[one < 2 ? one : 'both'], slide, lead, wefts, cols, close, ends, links };
   const task = { ...scene, tubes: packed(tubes), bent: packed(bent), limbs: matrices, places, raise: degToRad(raise), flex: degToRad(flex), begin };
   // A worker does it as long as nobody waits for it.
@@ -398,7 +398,8 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
       const r = Math.floor(j / cols), c = j % cols;
       return [at(r - 1, c), at(r + 1, c), parted(at(r, c - 1)) ? j : at(r, c - 1), parted(j) ? j : at(r, c + 1)];
     }));
-    return { ring, pattern, free, carriers, slide, lead, wefts, cols, close: .7 * 2.4 / cols, links: weave({ cols, rows, pattern, free, parted, give, stiff }), wide: single !== 1 && weave({ cols, rows, pattern, free, parted, give: give * single, stiff }) };
+    // A skirt goes round crossed legs as they are, without more cloth than it has.
+    return { ring, pattern, free, carriers, slide, lead, wefts, cols, loose: round ? 2 : Infinity, close: .7 * 2.4 / cols, links: weave({ cols, rows, pattern, free, parted, give, stiff }), wide: single !== 1 && weave({ cols, rows, pattern, free, parted, give: give * single, stiff }) };
   }
   const cloth = clothOf({ cols, rows, pattern, free, parted }), half = { cols: cols / 2, rows: rows / 2 };
   yield;
@@ -418,11 +419,12 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
   // Whoever has both thighs near level sits on something. It touches the
   // lowest place under them and ends short of the knee. A skirt has enough cloth
   // to fall over the side of a narrow seat and into it again on another pose, so
-  // its seat is as wide as the cloth.
-  function seatFor(tubes, set, raise, flex, lean, under = 'l', load = /pelvis|thigh/) {
+  // its seat is as wide as the cloth. Over crossed legs it falls beside the upper thigh, and
+  // nobody tucks that in: pulled under the thigh it rolled up there.
+  function seatFor(tubes, set, raise, flex, lean, lower, load = /pelvis|thigh/) {
     if (Math.abs(raise - lean - 90) > 35 || flex < 40) return null;
     const tilt = degToRad(lean), up = [0, Math.cos(tilt), -Math.sin(tilt)], ahead = [0, Math.sin(tilt), Math.cos(tilt)], p = new Vector3();
-    const dot = (a, b) => a.x * b[0] + a.y * b[1] + a.z * b[2], calf = rest['calf_' + under].clone().applyMatrix4(set['thigh_' + under]);
+    const dot = (a, b) => a.x * b[0] + a.y * b[1] + a.z * b[2], under = lower ?? 'l', calf = rest['calf_' + under].clone().applyMatrix4(set['thigh_' + under]);
     let height = Infinity, wide = 0, hips = 0, edge = dot(calf, ahead) - .09;
     const around = (limb, visit) => {
       for (const { name, origin, axis, side, front, rows: long, reach } of tubes) if (limb.test(name)) for (let t = 0; t < long; t++) for (let c = 0; c < turns; c++) {
@@ -439,7 +441,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     // Calves that lean back need the room under the thighs.
     around(/calf/, p => { if (dot(p, up) < height) edge = Math.min(edge, dot(p, ahead) - .025); });
     edge = Math.max(edge, dot(calf, ahead) - .2);
-    return { up, ahead, hips: tuck ? hips + gap + .004 : Infinity, height: height - .003, edge, wide: Math.max(round ? .28 : .225, wide + .015), round: .04,
+    return { up, ahead, hips: tuck && !lower ? hips + gap + .004 : Infinity, height: height - .003, edge, wide: Math.max(round ? .28 : .225, wide + .015), round: .04,
       // The feet stand on the floor, unless they are up in the air.
       floor: Math.min(height - .15, ...sides.map(s => dot(rest['foot_' + s].clone().applyMatrix4(set['calf_' + s]), up) - rest['foot_' + s].y)) + .012 };
   }
