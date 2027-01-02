@@ -685,7 +685,7 @@ function laidRound(skeleton, side, shape, loose) {
   // Neighbours lie side by side. One that opens for its neighbour at the knuckle
   // comes back to the cloth with its further links.
   const knuckles = closed.map(([first]) => first);
-  for (const f of [1, 2, 3, 2, 1, 0]) for (const g of [f - 1, f + 1]) if (g in closed) for (let l = 0; l < 3; l++) closed[f][l] = Math.min(closed[f][l], closed[g][l] + .35);
+  for (const f of [1, 2, 3, 2, 1, 0]) for (const g of [f - 1, f + 1]) if (g in closed) for (let l = 0; l < 3; l++) closed[f][l] = Math.min(closed[f][l], closed[g][l] + .6);
   close(closed.map(([first], f) => first < knuckles[f] ? 1 : 3));
   // The thumb lies beside them, opened as far as the sleeve asks.
   shape = bent();
