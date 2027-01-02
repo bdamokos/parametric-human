@@ -61,6 +61,9 @@ Speed:
 - Children and teenagers round their lips in "oo" and "o", with a small dark opening in place of a slit full of teeth.
 - The rows of their teeth nearly meet in *sh*, without a black band between them.
 - `human.mouth.opening` gives the gap that shows between the lips. It used to measure deeper between them, and gave up to twice as much for "ee" and "oo".
+## Unreleased
+
+- [Breath before a phrase](docs/speech.md#breath) (`parametric-human/solvers/speech-breath`): speakers breathe in through parted lips before they talk and in longer pauses, and chest and belly sink as the words come.
 
 ## 0.4.0 (1 January 2027)
 

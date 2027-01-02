@@ -26,6 +26,7 @@ The three without Three.js, and `parametric-human/solvers/scapulohumeral`, also 
 | `planFluid`, `playFluidEvents`, `planeSurface`, `meshSurface`, `sampleFluid`, `sampleFilm`, `sampleStrand` | [Jets, drops, runs and puddles](fluids.md) of water, saliva, tears and other liquids on the body and around it |
 | `planBleeding`, `bloodStage`, `bruisePigments`, `woundStage` | [Bleeding, clotting and healing](fluids.md#bleeding) |
 | `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from timed speech-engine or aligner output, IPA in any language, plain text (English, French, Hungarian or Vietnamese) or recordings with their text or IPA |
+| `breatheSpeech`, `sampleSpeechBreath` from `parametric-human/solvers/speech-breath` | [Breath before a phrase](speech.md#breath), in the mouth and the chest |
 | `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
 | `planSitting` | [Ordinary ways to sit](life.md#ordinary-ways-to-sit), one for each seed |
 | `planStanding` | [Ordinary ways to stand](life.md#ordinary-ways-to-stand), one or more for each seed |

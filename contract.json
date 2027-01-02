@@ -1821,6 +1821,10 @@
     "./solvers/speech-audio": [
       "hearSpeech"
     ],
+    "./solvers/speech-breath": [
+      "breatheSpeech",
+      "sampleSpeechBreath"
+    ],
     "./solvers/spelling": [
       "spell",
       "SPELLED_LANGUAGES"

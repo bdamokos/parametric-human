@@ -198,6 +198,7 @@
     "./solvers/speech": "./src/solvers/speech.mjs",
     "./solvers/speech-input": "./src/solvers/speech-input.mjs",
     "./solvers/speech-audio": "./src/solvers/speech-audio.mjs",
+    "./solvers/speech-breath": "./src/solvers/speech-breath.mjs",
     "./solvers/spelling": "./src/solvers/spelling.mjs",
     "./solvers/breathing": "./src/solvers/breathing.mjs",
     "./solvers/blood-flow": "./src/solvers/blood-flow.mjs",
