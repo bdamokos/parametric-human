@@ -7,6 +7,7 @@ Everyday life:
 - Tall and heavy people, and people in coats and long skirts, get [into a car](docs/vehicles.md) that has room for them. Tall people sit down first with the chin down, a driver leans back under the roof, and a coat or a skirt lies flat under them.
 - [Buckles on shoes](docs/open-footwear.md) are in reach from an ordinary chair, with a bow in the hips and the knees apart.
 - Somebody gets on [a high bed](docs/bed-transfer.md) and sits on it with hanging feet, and slides off to stand up.
+- Two hands [laid together](docs/touch.md#two-hands) as in prayer now cover each other, finger on finger and thumb beside thumb. The second one used to lie up to 4 cm lower, its thumb spread wide.
 - Where a bed, a chair or a car really doesn't suit a person, the message names what would: another height, the other way in, or another shoe.
 - Somebody who crouches or kneels to pick up a bag leans the free hand on the thigh, and the bag hangs level from an almost straight arm on the way up.
 - [Push off with a foot on the pedal](docs/activities.md#push-off-with-a-foot-on-the-pedal): `planBikeMount({ ride, start: 'rolling' })` pushes the bicycle along two or three times with the other foot, and the leg goes over while it rolls. With `age` and `seed` the person chooses: 30% of people up to 40 years get on like this, and 80% from 65 years.
@@ -56,6 +57,7 @@ Speed:
 - Clothes are solved in [compiled loops](docs/kernels.md) that a page loads when it first needs them. In Chrome, clothes settle on a chair or the floor in about 25 to 40 % less time and round a raised arm in about 30 % less. In Node it is about 17 to 27 % less. The shapes are the same to the last bit.
 - There is nothing to set up. A page with a `script-src` policy needs `'wasm-unsafe-eval'` for the compiled loops, and with esbuild `kernels.wasm` has to lie next to the bundle. Without them clothes are solved in JavaScript as before. In esbuild, `splitting` keeps the 32 KB around the loops out of the first file.
 - When a worker that [solves cloth](docs/drape.md) fails, the console says so once and what to do. The page does the work itself, as before, only later: a bundler that changes the functions of the package can cause that.
+- The fingers of a hanging hand curl together instead of fanning out.
 
 ## 0.4.0 (1 January 2027)
 

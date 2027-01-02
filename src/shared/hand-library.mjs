@@ -31,7 +31,7 @@ const loose = merge({ middle: finger(50, 68, 30, 0), ring: finger(54, 74, 34, -3
 // press: how far the flesh gives, in metres, on the way to tighter angles.
 // settle: the fingers lie side by side, as close as the skin of a hand allows.
 export const HANDSHAPES = {
-  relaxed: { settle: true, angles: merge(four(finger(23, 23, 8, 1), finger(28, 27, 10, 0), finger(28, 34, 12, 1), finger(32, 38, 15, 7)),
+  relaxed: { settle: true, angles: merge(four(finger(27, 36, 12, 1), finger(28, 40, 12, 0), finger(28, 41, 13, 1), finger(28, 41, 15, 7)),
     cupped(2, 5), { thumb: { abduct: -7, flex: -1, roll: 4, mcp: -3, ip: 14 } }) },
   flat: { angles: merge(four(finger(0, 2, 1, 3), finger(0, 2, 1, 0), finger(0, 2, 1, -6), finger(0, 2, 1, -12)), { thumb: { abduct: -20, flex: -20, roll: -8, mcp: -4, ip: 0 } }) },
   open: { angles: merge(four(finger(6, 10, 5, 11), finger(8, 11, 6, 1), finger(9, 12, 6, -9), finger(10, 12, 6, -20)), cupped(1, 3), { thumb: { abduct: -20, flex: -22, roll: -6, mcp: 0, ip: 2 } }) },
@@ -148,11 +148,14 @@ function ownCurl(model, values) {
     if (angle) values[angle.index] += habit.thumb[i];
   });
   for (const name of bends) {
-    // The curl still rises from the index to the little finger.
-    let least = 0;
+    // The curl still rises from the index to the little finger, wherever it does in the mean hand.
+    let before = 0, mean = 0;
     FINGERS.forEach((digit, i) => {
       const angle = model.find[digit + '.' + name];
-      if (angle) least = values[angle.index] = Math.max(least, values[angle.index] * habit.fingers[i]);
+      if (!angle) return;
+      const own = values[angle.index];
+      before = values[angle.index] = Math.max(before * (mean ? Math.min(1, own / mean) : 1), own * habit.fingers[i]);
+      mean = own;
     });
   }
   return values;

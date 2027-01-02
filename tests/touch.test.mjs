@@ -59,6 +59,17 @@ for (const [family, recipe, touches] of folder ? [
     same(state(), before, name + ': planning moves the figure');
     human.setPose(plan.pose(hold));
     const there = state();
+    // The second palm aimed for the hollow of the first, started inside it and came
+    // out 4 cm too low, with each finger on the neighbour of its partner and the thumb wide.
+    if (name === 'prayer') {
+      const at = (bone, side) => human.bones[bone + '_' + side].getWorldPosition(new Vector3()), forward = new Vector3(0, 0, 1).transformDirection(human.root.matrixWorld);
+      const off = Object.fromEntries(['index_03', 'middle_03', 'ring_03', 'pinky_03', 'thumb_03'].map(bone => { const d = at(bone, 'l').sub(at(bone, 'r')); return [bone, [d.y, d.dot(forward)]]; }));
+      t.diagnostic(`prayer: one hand above and before the other, in mm: ${Object.entries(off).map(([bone, d]) => bone + ' ' + d.map(x => (x * 1e3).toFixed(0)).join('/')).join(', ')}`);
+      for (const [bone, [up, ahead]] of Object.entries(off)) {
+        assert.ok(Math.abs(up) < .02, `${bone} of one praying hand lies ${up} m above the other`);
+        assert.ok(Math.abs(ahead) < .01, `${bone} of one praying hand lies ${ahead} m before the other`);
+      }
+    }
     for (const [i, { name: hand }] of plan.tracks.entries()) {
       const { sink, gap, into } = drawn(human, hand.at(-1), outs[i]);
       t.diagnostic(`${name} ${hand}: sinks ${(sink * 1e3).toFixed(1)} mm into ${into}, nearest ${(gap * 1e3).toFixed(1)} mm`);

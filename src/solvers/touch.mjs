@@ -2,7 +2,7 @@
 // createTouch measures what is worn there and plans the contact once. The plan
 // is a pure function of time that adds `hands` to a pose.
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { anglesOf } from '../shared/hand-model.mjs';
+import { DIGITS, anglesOf } from '../shared/hand-model.mjs';
 import { HANDSHAPES, preparedHandshape } from '../shared/hand-library.mjs';
 import { finish as finished, poseInSteps } from '../shared/pose-grid.mjs';
 import { pregnancyOf } from '../shared/pregnancy.mjs';
@@ -400,14 +400,43 @@ export function createTouch(figure) {
   // How deep a hand may press. A loose cuff gives way when two hands meet.
   const mostOf = (at, grip) => part => part.kind === 'hard' ? .0002 : part.kind === 'strap' ? .012 : part.kind === 'cloth' && /^hand_/.test(at.bone) ? .008 : pressOf(grip);
 
+  // How far out of the other hand a hand has to go for its palm to lie on it. The digits give way.
+  function* clearing(skin, { normal, parts }, { p, q, values }, press) {
+    const inside = function* (far) {
+      let deep = false;
+      yield* meeting(skin, parts, { p: p.clone().addScaledVector(normal, far), q }, 0, (_part, gap, _n, _p, [[i]]) => { deep ||= gap < -press && skin.region[i] === DIGITS.length; });
+      return deep;
+    };
+    poseSkin(skin, values);
+    parts.out = normal;
+    let far = .06;
+    while (far > 0 && !(yield* inside(far - .002))) far -= .002;
+    return far;
+  }
+
+  // Two hands that meet are mirror images of each other, here with the patch on the place.
+  function mirrored(skin, values, { palm }, at, grip) {
+    const frame = ({ along, normal }, way) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(along, normal.clone().multiplyScalar(way), along.clone().cross(normal).multiplyScalar(way)));
+    const q = frame(palm, -1).multiply(frame(skin.model.palm, 1).invert());
+    poseSkin(skin, values);
+    return { q, p: at.point.clone().sub(patchPoint(skin, contactPatch(skin, grip.patch), v()).applyQuaternion(q)) };
+  }
+
   // One contact with what is worn. `start` is a solved contact close by.
   // It stays close to `home`, by default the comfortable pose at the place.
   const contact = (...given) => finished(contacting(...given));
   function* contacting(side, at, grip, { start, home, over, bars = [], room } = {}) {
-    const skin = skins[side], shape = shapeOf(side, grip), first = start?.first ?? { ...comfortable(side, grip, at, shape, over, bars, room), at };
-    // The elbow stays where it is in the comfortable pose, as seen from the chest.
+    const skin = skins[side], shape = shapeOf(side, grip), mate = grip.match && /^hand_/.test(at.bone) && skins[at.bone.at(-1)].model;
+    if (mate) at = { ...at, normal: mate.palm.normal.clone() };
+    const first = start?.first ?? { ...comfortable(side, grip, at, shape, over, bars, room), at };
     // A patch may have a spot of its own to lie on, as when two tips meet two others.
-    const lie = (grip.lie ?? []).map(item => item.on ? { ...item, at: resolve(anchor(item.on, side), side, grip) } : item);
+    const spot = name => resolve(anchor(name, side), side, grip), beside = mate && at.point.clone().sub(spot(grip.patch).point);
+    const lie = (grip.lie ?? []).map(item => {
+      if (!item.on && !mate) return item;
+      const there = spot(item.on ?? item.patch);
+      return { ...item, at: mate ? { ...there, point: there.point.clone().add(beside) } : there };
+    });
+    // The elbow stays where it is in the comfortable pose, as seen from the chest.
     first.elbow ??= first.arm.elbow.clone().applyMatrix4(reader.space('spine_03')).toArray();
     // Carry a solved hand over to the new spot, turned as the skin turns there,
     // unless `palm` says which way it faces.
@@ -418,6 +447,13 @@ export function createTouch(figure) {
     };
     const press = at.kind === 'hard' ? 0 : pressOf(grip), wish = { values: shape, ...carry(home ?? first) }, from = carry(start ?? first);
     const most = mostOf(at, grip), allow = (_i, part) => most(part);
+    // Two palms meet round their hollows. A palm that aims for the bottom of the
+    // other one starts inside it, comes out anywhere and pushes the thumbs away.
+    if (mate && !home) Object.assign(wish, mirrored(skin, shape, mate, at, grip));
+    if (mate && !start) Object.assign(from, mirrored(skin, shape, mate, at, grip));
+    const apart = home?.apart ?? (mate ? yield* clearing(skin, at, wish, press) : 0), lift = at.lift + (mate ? apart : -press);
+    if (!home) wish.p.addScaledVector(at.normal, apart);
+    if (!start) from.p.addScaledVector(at.normal, apart);
     // Come down from above, from where everything is outside.
     const values = Float64Array.from(start?.values ?? shape), above = (height, way) => ({ p: from.p.clone().addScaledVector(way, height), q: from.q.clone() });
     poseSkin(skin, values);
@@ -446,7 +482,7 @@ export function createTouch(figure) {
     at.parts.out = way;
     let state = { values, ...above(top, way) };
     for (const height of [...top > .03 ? [.6 * top] : [], ...start && top < .01 ? [] : [.01], 0]) {
-      const goals = [{ patch: grip.patch, point: at.point.clone().addScaledVector(way, height), normal: at.normal, gap: at.lift - press, slide: grip.slide ?? .5, face: grip.face ?? (grip.palm ? 0 : .3) }];
+      const goals = [{ patch: grip.patch, point: at.point.clone().addScaledVector(way, height), normal: at.normal, gap: lift, slide: grip.slide ?? .5, face: grip.face ?? (grip.palm ? 0 : .3) }];
       state = yield* settling(skin, at.parts, state, { ...wish, p: wish.p.clone().addScaledVector(way, height) }, at.kind === 'air' ? [] : goals,
         { lie: height ? [] : lie, allow, loose: grip.loose ?? 1, steps: height ? 5 : 16, ...(grip.palm && { wrist: { shift: .012, turn: Math.max(1.5, .5 * (grip.turn ?? 8)) } }) });
     }
@@ -460,10 +496,10 @@ export function createTouch(figure) {
       if (short.length() > 5e-4) within.push({ least: got.p.dot(short.normalize()), normal: short });
       const turn = turnTo(got.q, state.q, v());
       if (turn.length() > .004) within.push({ axis: turn.normalize(), q: got.q });
-      state = yield* settling(skin, at.parts, { ...state, p: state.p.clone().addScaledVector(way, .004) }, { ...wish, ...got }, at.kind === 'air' ? [] : [{ patch: grip.patch, point: at.point, normal: at.normal, gap: at.lift - press, slide: .5 * (grip.slide ?? .5), face: 0 }],
+      state = yield* settling(skin, at.parts, { ...state, p: state.p.clone().addScaledVector(way, .004) }, { ...wish, ...got }, at.kind === 'air' ? [] : [{ patch: grip.patch, point: at.point, normal: at.normal, gap: lift, slide: .5 * (grip.slide ?? .5), face: 0 }],
         { lie, within, allow, loose: 1.5 * (grip.loose ?? 1), steps: 16, wrist: { shift: .02, turn: 1 } });
     }
-    return { ...state, side, at, first, home: wish, way, grip, shape, dent: at.kind === 'air' ? [] : yield* denting(figure.lod[0], skin, at.parts, state, most) };
+    return { ...state, side, at, first, home: wish, apart, way, grip, shape, dent: at.kind === 'air' ? [] : yield* denting(figure.lod[0], skin, at.parts, state, most) };
   }
 
   // A solved hand as a contact of its own. Skin, cloth and hair make room for it.
@@ -635,16 +671,17 @@ export function createTouch(figure) {
 
   // Whether the arm gets there and the hand rests on the place. On its way over
   // an edge a stroke may lift off a little more.
-  function reaches({ grip, at, side, p, q, values, depth }, arm, off = .004) {
+  function reaches({ grip, at, side, p, q, values, depth, apart }, arm, off = .004) {
     if (arm.positionError > .003 || arm.orientationError > .03 || at.blocked) return false;
     if (at.kind === 'air') return true;
     poseSkin(skins[side], values);
     if (pierced(skins[side], at.parts, { p, q })) return false;
     // Lying on the thigh is not touching the knee: the place has to be under the palm.
-    const aside = patchPoint(skins[side], patch(skins[side], grip.patch), v()).applyQuaternion(q).add(p).sub(at.point);
-    if (aside.addScaledVector(at.normal, -aside.dot(at.normal)).length() > (grip.patch === 'palm' ? .055 : .04)) return false;
+    const aside = patchPoint(skins[side], patch(skins[side], grip.patch), v()).applyQuaternion(q).add(p).sub(at.point), height = aside.dot(at.normal);
+    if (aside.addScaledVector(at.normal, -height).length() > (grip.patch === 'palm' ? .055 : .04)) return false;
     // The hollow of a palm stays clear of a round shoulder while its rim rests.
     const gaps = [grip, ...grip.lie ?? []].map(({ patch }) => (clearanceOf(skins[side], at.parts, { p, q }, patch)?.gap ?? 1) - at.lift);
+    if (apart) gaps[0] = height - at.lift - apart;
     return gaps[0] < (grip.patch === 'palm' ? .02 : .012) && (depth > 1e-5 || Math.min(...gaps) < off);
   }
 

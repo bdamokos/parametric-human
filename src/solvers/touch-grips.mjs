@@ -26,7 +26,7 @@ export const GRIPS = {
   // A straight, closed hand, for another hand to meet.
   flat: { patch: 'palm', axis: palm, along: [0, 1, .15], match: true, firm: 12, wide: .03, room: .012, press: .0015, slide: .4, face: .8, loose: 1.2,
     lie: pads(1, 'index', 'middle', 'ring', 'pinky'),
-    angles: { index: finger(2, 4, 2, -3), middle: finger(2, 4, 2, 0), ring: finger(2, 5, 2, 2), pinky: finger(3, 6, 3, 4), thumb: { abduct: -16, flex: -4, roll: 2, mcp: 2, ip: 6 } } },
+    angles: { index: finger(2, 4, 2, -3), middle: finger(2, 4, 2, 0), ring: finger(2, 5, 2, 2), pinky: finger(3, 6, 3, 4), thumb: { abduct: -28, flex: 5, roll: 20, mcp: 2, ip: 6 } } },
   // Thumb and index finger on a fold or an edge, which goes with them.
   pinch: { patch: 'index.tip', holds: true, axis: link('index'), along: [-.45, .75, -.5], room: .01, press: .0015, slide: .4, face: .15, lie: [{ patch: 'thumb.tip', weight: 1.5, face: .05 }],
     angles: { index: finger(48, 46, 26, 4), middle: finger(50, 54, 30, 0), ring: finger(54, 58, 32, -3), pinky: finger(54, 58, 32, -8), thumb: { abduct: 26, flex: 10, roll: 22, mcp: 12, ip: 18 } } },
