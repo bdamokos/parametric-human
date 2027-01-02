@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Box3, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createShoppingTrolley, moveAid, shoppingTrolley } from 'parametric-human/props/shopping-trolley';
@@ -36,6 +36,11 @@ test('a shopping trolley stands on its wheels and its bar is where the record ha
     trolley.userData.dispose();
   }
   const count = load => { let n = 0; createShoppingTrolley(shoppingTrolley, { load }).traverse(o => { n += o.name.startsWith('goods_'); }); return n; };
+  // A packet once stuck out through the back of the basket.
+  const full = createShoppingTrolley(shoppingTrolley, { load: 12 }), box = new Box3();
+  full.updateMatrixWorld(true);
+  full.traverse(o => { if (o.name.startsWith('goods_')) box.union(new Box3().setFromObject(o, true)); });
+  assert.ok(box.min.z > -.34 && box.max.z < .47 && box.min.x > -.25 && box.max.x < .25, `the groceries reach from ${box.min.toArray()} to ${box.max.toArray()}`);
   assert.ok(count(0) === 0 && count(12) > count(4), 'the basket does not fill with the load');
 });
 

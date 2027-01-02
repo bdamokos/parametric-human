@@ -76,19 +76,20 @@ function frame(b, thing) {
   slab(b, 'plastic', [-.07, handles.y - .006, handles.z + .012], [.034, .020, .024], { power: 6 });
 }
 
-// Groceries as [kind, along, across, turn], from the floor of the basket.
-const goods = freeze([['carton', .82, -.42, .1], ['milk', .80, .30, 0], ['milk', .80, .72, .2], ['box', .52, -.38, 1.5], ['tin', .56, .30, 0], ['tin', .56, .72, 0], ['tin', .43, .50, 0], ['loaf', .24, -.30, .3], ['carton', .22, .58, 1.4], ['bottle', .36, -.86, 0], ['box', .08, .05, .1]]);
+// Groceries as [kind, along, across, turn], from the floor of the basket. The last one
+// lies on the loaf, so far above the floor.
+const goods = freeze([['carton', .82, -.42, .1], ['milk', .80, .30, 0], ['milk', .80, .72, .2], ['box', .52, -.38, 1.5], ['tin', .56, .30, 0], ['tin', .56, .72, 0], ['tin', .43, .50, 0], ['loaf', .24, -.30, .3], ['carton', .22, .58, 1.4], ['bottle', .36, -.86, 0], ['box', .17, -.35, 1.5, .11]]);
 const sizes = freeze({ carton: [.19, .27, .065], milk: [.07, .20, .07], box: [.16, .10, .22], tin: [.075, .11, .075], loaf: [.12, .11, .26], bottle: [.08, .28, .08] });
 const tints = freeze({ carton: '#c5752b', milk: '#e8ecef', box: '#7d9a4a', tin: '#a83a32', loaf: '#b98a55', bottle: '#4d7f8d' });
 
 function fill(root, load, { round }) {
   const { materials } = root.userData, up = new Vector3(0, 1, 0), slope = Math.atan2(BASKET.nose.low - BASKET.rear.low, BASKET.nose.z - BASKET.rear.z);
-  for (const [kind, along, across, turn] of goods.slice(0, Math.round(load / 1.1))) {
+  for (const [kind, along, across, turn, lies = .004] of goods.slice(0, Math.round(load / 1.1))) {
     const [w, h, d] = sizes[kind], key = 'goods_' + kind, [x, y, z] = spot(along, across * .72, 0);
     materials[key] ??= new MeshStandardMaterial({ name: 'Thing_' + key, color: tints[kind], roughness: .6 });
     const mesh = new Mesh(kind === 'tin' || kind === 'bottle' ? new CylinderGeometry(w / 2, w / 2, h, round) : new BoxGeometry(w, h, d), materials[key]);
     mesh.quaternion.setFromAxisAngle(new Vector3(1, 0, 0), -slope).multiply(new Quaternion().setFromAxisAngle(up, turn));
-    mesh.position.set(x, y + .004, z).addScaledVector(up.clone().applyQuaternion(mesh.quaternion), h / 2);
+    mesh.position.set(x, y + lies, z).addScaledVector(up.clone().applyQuaternion(mesh.quaternion), h / 2);
     mesh.name = key;
     mesh.castShadow = mesh.receiveShadow = true;
     root.add(mesh);
