@@ -181,6 +181,7 @@ Of 13 young riders (18 to 40 years) 70% got on like this, with the foot next to 
 | `leg` | `over` the rear wheel, or `through` a low frame | `through` for a ride with `stepThrough: true`, else `over` |
 | `pace` | 0.5–1.6. At 1 it takes 3.6 s, or 5 to 7 s with a rolling start | 1 |
 | `start` | `standing`, or `rolling` with a foot on the pedal | `standing`, or by `age` and `seed` |
+| `end` | `standing`, or `rolling` to get off while the bicycle still rolls, with `off: true` | `standing` |
 | `age`, `seed` | Years, and a number for the person | Not set, 0 |
 | `pushes` | 2 or 3 pushes of a rolling start | 2, or by `seed` for a person with an `age` |
 
@@ -199,6 +200,16 @@ The outside foot goes onto its pedal, low down, and the other one pushes off fro
 The bicycle first stands about as far back as it rolls meanwhile, some metres. `start` gives its `position` and `yaw` there, for either way on. To walk to it, give the plan to the walk and count the route from that place, as [below](#push-a-bicycle).
 
 With an `age` the person chooses: 30% of people up to 40 years take a rolling start, 80% from 65 years, and a share in between at other ages. The same `seed` always chooses the same way. On a ride with `stepThrough: true` people step through from a stand, and they also start from one when the ride is too short to roll into. The two shares are those of the study above; the times, the lean of the bicycle away from the rider (up to 8°) and the number of pushes are typical choices.
+
+### Get off while the bicycle rolls
+
+```js
+const rollOff = planBikeMount({ ride: journey, off: true, end: 'rolling' });
+```
+
+Play the ride up to its second `rollOff.leaves`, then `evaluateBikeMount(skeleton, rollOff, seconds)` from 0. The ride has to go straight on for 3 s before its last stop.
+
+The cranks run out with the near pedal at the bottom, and the far hand pulls its brake. The leg comes back over the rear wheel while the bicycle slows to a walk, and its foot lands on the road behind the one on the pedal. That one steps down ahead of it, the bicycle stops, and the person stands beside it with both hands on the grips. This takes about 5 s. The tails of a long coat still go a few centimetres into the saddle as the leg passes over it.
 
 ## Skirts and long coats on a bicycle
 

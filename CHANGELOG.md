@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased
+
+Everyday life:
+
+- Two hands [laid together](docs/touch.md#two-hands) as in prayer now cover each other, finger on finger and thumb beside thumb. The second one used to lie up to 4 cm lower, its thumb spread wide.
+- A tall person bends forward behind a [shopping trolley](docs/pushing.md) and walks behind its bar, no longer with the bar at the belly.
+- Somebody can [get off a bicycle that still rolls](docs/activities.md#get-off-while-the-bicycle-rolls): `planBikeMount({ ride, off: true, end: 'rolling' })` brakes with the far hand, brings the leg back over the rear wheel and walks the last steps beside it.
+- Whoever holds a key lays the side of the index finger on its bow.
+- In the [quad stretch](docs/terrain-athletic.md) the hand lies closer round the foot.
+
+Clothes:
+
+- The folds and the hem of a skirt fall straight down beside the upper thigh of somebody who sits with [crossed legs](docs/sitting.md). They used to roll up under it.
+- The pressed crease of trousers lies flat on the thighs of somebody who sits cross-legged.
+- The front of an open coat is lit from the side it shows while its wearer gets up from the floor. Pale patches there looked like holes.
+- A garment that a page [binds itself](docs/wardrobe.md) goes along with a raised arm in less time, and skin no longer ends beneath a cap sleeve in the armpit.
+- A kilt, a sari, a kimono and an abaya [sit](docs/world-dress.md) as skirts do. The end of a sari hangs down behind somebody who kneels, and the feet of somebody on all fours or on one knee stay inside a long skirt.
+- The wide sleeves of a kimono and an abaya fall from the shoulder and hang beside the arm, and the arm stays inside when it is folded. People who stand about in them fold their arms unasked, and women in a kimono also put a hand on the hip.
+- The turbans `dumalla` and `patiala` go over the tops of the ears, and the `dumalla` is a tall dome of thin layers.
+- A hijab ends at the neckline of a wheelchair cape, and the sporran of a kilt keeps its shape on a lap.
+
+Faces, hands and hair:
+
+- [Breath before a phrase](docs/speech.md#breath) (`parametric-human/solvers/speech-breath`): speakers breathe in through parted lips before they talk and in longer pauses, and chest and belly sink as the words come.
+- `human.mouth.opening` gives the gap that shows between the lips. It used to measure deeper between them, and gave up to twice as much for "ee" and "oo". Code that compares it with a fixed number may need a smaller one.
+- The fingers of a hanging hand curl together instead of fanning out.
+- Long hair on a [bed](docs/hair-physics.md#lying-down) no longer folds back on itself, and comes to rest in less than half the time.
+
+Walking:
+
+- The knee of a leg that leaves the ground goes on at the speed it had there. From the third step of a walk on it used to jump at every lift.
+
+Speed:
+
+- Movements of a hand near clothes are planned with fewer fittings of the cloth.
+- When a worker that [solves cloth](docs/drape.md) fails, the console says so once and what to do. The page does the work itself, as before, only later: a bundler that changes the functions of the package can cause that.
+- A page whose bundler cannot load the compiled loops keeps its own solvers. In some bundlers it stopped with an error.
+
 ## 0.4.1 (1 January 2027)
 
 Everyday life:
@@ -7,7 +45,6 @@ Everyday life:
 - Tall and heavy people, and people in coats and long skirts, get [into a car](docs/vehicles.md) that has room for them. Tall people sit down first with the chin down, a driver leans back under the roof, and a coat or a skirt lies flat under them.
 - [Buckles on shoes](docs/open-footwear.md) are in reach from an ordinary chair, with a bow in the hips and the knees apart.
 - Somebody gets on [a high bed](docs/bed-transfer.md) and sits on it with hanging feet, and slides off to stand up.
-- Two hands [laid together](docs/touch.md#two-hands) as in prayer now cover each other, finger on finger and thumb beside thumb. The second one used to lie up to 4 cm lower, its thumb spread wide.
 - Where a bed, a chair or a car really doesn't suit a person, the message names what would: another height, the other way in, or another shoe.
 - Somebody who crouches or kneels to pick up a bag leans the free hand on the thigh, and the bag hangs level from an almost straight arm on the way up.
 - [Push off with a foot on the pedal](docs/activities.md#push-off-with-a-foot-on-the-pedal): `planBikeMount({ ride, start: 'rolling' })` pushes the bicycle along two or three times with the other foot, and the leg goes over while it rolls. With `age` and `seed` the person chooses: 30% of people up to 40 years get on like this, and 80% from 65 years.
@@ -56,19 +93,6 @@ Speed:
 - [Habits](docs/habits.md) with glasses, bags and jackets are planned in up to a fifth less time, with the same movements.
 - Clothes are solved in [compiled loops](docs/kernels.md) that a page loads when it first needs them. In Chrome, clothes settle on a chair or the floor in about 25 to 40 % less time and round a raised arm in about 30 % less. In Node it is about 17 to 27 % less. The shapes are the same to the last bit.
 - There is nothing to set up. A page with a `script-src` policy needs `'wasm-unsafe-eval'` for the compiled loops, and with esbuild `kernels.wasm` has to lie next to the bundle. Without them clothes are solved in JavaScript as before. In esbuild, `splitting` keeps the 32 KB around the loops out of the first file.
-- When a worker that [solves cloth](docs/drape.md) fails, the console says so once and what to do. The page does the work itself, as before, only later: a bundler that changes the functions of the package can cause that.
-- The fingers of a hanging hand curl together instead of fanning out.
-- Children and teenagers round their lips in "oo" and "o", with a small dark opening in place of a slit full of teeth.
-- The rows of their teeth nearly meet in *sh*, without a black band between them.
-- `human.mouth.opening` gives the gap that shows between the lips. It used to measure deeper between them, and gave up to twice as much for "ee" and "oo".
-## Unreleased
-
-- [Breath before a phrase](docs/speech.md#breath) (`parametric-human/solvers/speech-breath`): speakers breathe in through parted lips before they talk and in longer pauses, and chest and belly sink as the words come.
-## Unreleased
-
-Everyday life:
-
-- A tall person bends forward behind a [shopping trolley](docs/pushing.md) and walks behind its bar, no longer with the bar at the belly.
 
 ## 0.4.0 (1 January 2027)
 
